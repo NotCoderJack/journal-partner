@@ -5,6 +5,16 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.1] — 2026-12-05
+
+### Added
+
+- 移动端时间线气泡中的嵌入图片高度封顶 200px（按原始比例缩放宽度），竖版照片不再把日记时间线撑满整屏；桌面端不受影响。点击气泡中的图片即可用 Obsidian 原生方式打开原图。
+
+### Fixed
+
+- 快速记录面板中的图片嵌入（`![[图片]]`）此前没有点击行为（Obsidian 不会为自定义视图的嵌入元素自动绑定事件），现在时间线 / 搜索 / 标签 / 收藏四种模式下点击图片都会打开附件原图。
+
 ## [2.29.0] — 2026-12-05
 
 ### Added

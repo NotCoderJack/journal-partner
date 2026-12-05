@@ -2504,6 +2504,28 @@ export class JournalCaptureView extends ItemView {
         void this.app.workspace.openLinkText(href, sourcePath, 'tab');
       });
     });
+
+    // Image embeds (`![[photo.png]]`) are equally unhooked in custom views.
+    // Timeline previews are height-capped on mobile, so tapping one should
+    // open the underlying attachment full-size; stopPropagation keeps the
+    // favorites row from navigating to the daily note instead.
+    const embeds = el.querySelectorAll<HTMLElement>('.internal-embed');
+    embeds.forEach(embed => {
+      if (embed.querySelector('img') === null) return;
+      if (embed.dataset.jpHooked === 'true') return;
+      embed.dataset.jpHooked = 'true';
+      const raw = embed.getAttribute('src') ?? embed.getAttribute('data-href') ?? '';
+      if (raw.length === 0) return;
+      let target = raw;
+      try {
+        target = decodeURIComponent(raw);
+      } catch { /* keep the raw path if it is not valid percent-encoding */ }
+      embed.addEventListener('click', (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        void this.app.workspace.openLinkText(target, sourcePath, true);
+      });
+    });
   }
 
   /** Build a human-readable date label. */

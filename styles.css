@@ -1565,6 +1565,13 @@ body.is-mobile:has(.jp-capture-root .jp-capture-input:focus-within) :is(.mobile-
 .jp-timeline-bubble .internal-embed {
   display: block;
 }
+/* Mobile: cap embedded image height so a portrait photo can't swallow the
+   timeline; tapping the image opens the attachment full-size. */
+.is-mobile .jp-timeline-bubble img,
+.is-mobile .jp-timeline-bubble .internal-embed img {
+  max-height: 200px;
+  width: auto;
+}
 /* Lists inside bubbles: tighter padding */
 .jp-timeline-bubble ul,
 .jp-timeline-bubble ol {
