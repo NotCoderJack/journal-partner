@@ -44,6 +44,7 @@ import { parseDailyTodos, setDailyTodoCompleted } from './todos';
 import { EditEntryModal } from './edit-entry-modal';
 import { ShareCardModal } from './share-card-modal';
 import { openImageLightbox } from './image-lightbox';
+import { groupImageEmbeds } from './image-flow';
 import { hookUpTagFilters } from './tag-filter-links';
 import { getTimestampFormats, getTimestampPattern } from './time-format';
 
@@ -2447,6 +2448,9 @@ export class JournalCaptureView extends ItemView {
   }
 
   private finishEntryRender(head: HTMLElement, bubble: HTMLElement, sourcePath: string): void {
+    // Album-flow first: consecutive images merge into a row before links are
+    // hooked, so the moved embeds carry their listeners along.
+    groupImageEmbeds(bubble);
     this.hookUpLinks(bubble, sourcePath);
     const tags = new Map<string, HTMLAnchorElement>();
     for (const link of Array.from(bubble.querySelectorAll<HTMLAnchorElement>('a.tag'))) {

@@ -16,4 +16,13 @@ export default defineConfig([
       parserOptions: { project: "./tsconfig.json" },
     },
   },
+  {
+    // image-flow.ts is deliberately framework-free: it is also bundled into
+    // headless-Chrome tests that run without Obsidian, where the plugin's
+    // DOM helpers (createDiv / win.createDiv) do not exist.
+    files: ["src/image-flow.ts"],
+    rules: {
+      "obsidianmd/prefer-create-el": "off",
+    },
+  },
 ]);

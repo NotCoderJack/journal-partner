@@ -1563,7 +1563,26 @@ body.is-mobile:has(.jp-capture-root .jp-capture-input:focus-within) :is(.mobile-
   margin-top: 6px;
 }
 .jp-timeline-bubble .internal-embed {
+  display: inline-block;
+  vertical-align: top;
+  margin-right: 6px;
+}
+/* Album flow: consecutive images share a line and wrap when out of space. */
+.jp-image-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+}
+.jp-image-row .internal-embed {
   display: block;
+  margin: 0;
+  min-width: 0;
+}
+.jp-image-row img {
+  margin: 0;
+  object-fit: contain;
 }
 /* Mobile: cap embedded image height so a portrait photo can't swallow the
    timeline; tapping the image opens the in-place lightbox. */

@@ -5,6 +5,14 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.31.0] — 2026-12-05
+
+### Added
+
+- 时间线图片**相册式并排**：相邻的纯图片自动合并为一行 flex 排布，窄图一行放得下 2–3 张就并排展示，放不下自动换行；宽图仍独占一行。文字与图片混排的条目不受影响，时间线 / 搜索 / 标签 / 收藏四种模式均生效。
+- 气泡内的图片嵌入改为 inline-block 排布，同一段落内多张图片也能天然并排。
+- 新增纯 DOM 分组模块 `image-flow.ts` 与配套 headless Chrome 浏览器测试。
+
 ## [2.30.0] — 2026-12-05
 
 ### Added
