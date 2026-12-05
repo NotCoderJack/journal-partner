@@ -5,6 +5,16 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.32.0] — 2026-12-05
+
+### Added
+
+- 时间线图片**微信式相册折叠**：单条记录连续图片 ≥5 张时，折叠为 2×2 方形缩略图预览并带「+N」角标；点任意缩略图展开全部（右下出现「收起」），再次点击收起。展开状态在面板实时刷新后保持；时间线 / 搜索 / 标签 / 收藏四种模式生效，双语界面文案随语言切换。
+
+### Changed
+
+- 重写图片分组：单段落内连写多图（`![[a]] ![[b]] ![[c]]`）此前不会成行，现在与分行书写一致拍平进同一相册行；多段落纯图片也合并为单行，为折叠提供统一结构。
+
 ## [2.31.0] — 2026-12-05
 
 ### Added

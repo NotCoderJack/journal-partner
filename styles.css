@@ -1584,6 +1584,59 @@ body.is-mobile:has(.jp-capture-root .jp-capture-input:focus-within) :is(.mobile-
   margin: 0;
   object-fit: contain;
 }
+/* ── Album collapse (WeChat-style) ───────────────────────────────────────
+   ≥5 grouped images fold into a 2×2 square-thumb preview with a "+N" badge;
+   tapping the preview expands, a chip collapses. */
+.jp-album:not(.jp-album--expanded) .jp-album-extra {
+  display: none;
+}
+.jp-album:not(.jp-album--expanded) .jp-image-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: min(240px, 100%);
+}
+.jp-album:not(.jp-album--expanded) .jp-image-row .internal-embed,
+.jp-album:not(.jp-album--expanded) .jp-image-row img {
+  width: 100%;
+}
+.jp-album:not(.jp-album--expanded) .jp-image-row img {
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  margin: 0;
+}
+.jp-album-preview-tail {
+  position: relative;
+}
+.jp-album-more {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.jp-album--expanded .jp-album-more {
+  display: none;
+}
+.jp-album-toggle {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 0;
+  margin-top: 6px;
+  color: var(--interactive-accent);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.jp-album-toggle:hover {
+  color: var(--interactive-accent-hover);
+  text-decoration: underline;
+}
 /* Mobile: cap embedded image height so a portrait photo can't swallow the
    timeline; tapping the image opens the in-place lightbox. */
 .is-mobile .jp-timeline-bubble img,

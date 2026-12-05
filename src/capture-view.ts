@@ -44,7 +44,7 @@ import { parseDailyTodos, setDailyTodoCompleted } from './todos';
 import { EditEntryModal } from './edit-entry-modal';
 import { ShareCardModal } from './share-card-modal';
 import { openImageLightbox } from './image-lightbox';
-import { groupImageEmbeds } from './image-flow';
+import { applyAlbumCollapse, groupImageEmbeds } from './image-flow';
 import { hookUpTagFilters } from './tag-filter-links';
 import { getTimestampFormats, getTimestampPattern } from './time-format';
 
@@ -185,6 +185,9 @@ export interface CaptureComposerHandle {
 export class JournalCaptureView extends ItemView {
   private plugin: JournalPartnerPlugin;
   private composer?: CaptureComposer;
+
+  /** Albums the user expanded (`filePath|timestamp`), kept across re-renders. */
+  private expandedAlbums = new Set<string>();
 
   /** Mount an independent capture editor. Destroy it when its host closes. */
   static mountComposer(
@@ -1313,7 +1316,7 @@ export class JournalCaptureView extends ItemView {
       // text nodes. Empty query (tag mode) skips highlighting.
       void MarkdownRenderer.render(this.app, entry.text, bubble, sourcePath, day.scope).then(() => {
         if (query.length > 0) this.highlightKeyword(bubble, query);
-        this.finishEntryRender(head, bubble, sourcePath);
+        this.finishEntryRender(head, bubble, sourcePath, `${sourcePath}|${entry.timestamp}`);
       });
 
       const openMenu = (evt: MouseEvent) => {
@@ -2433,7 +2436,7 @@ export class JournalCaptureView extends ItemView {
       // Body bubble: chat-style rounded card holding the rendered markdown.
       const bubble = row.createDiv({ cls: 'jp-timeline-bubble' });
       void MarkdownRenderer.render(this.app, entry.text, bubble, sourcePath, day.scope)
-        .then(() => this.finishEntryRender(head, bubble, sourcePath));
+        .then(() => this.finishEntryRender(head, bubble, sourcePath, `${sourcePath}|${entry.timestamp}`));
 
       // Context menu: copy / delete (with optional audio cleanup).
       // Attached to both the timestamp pill and bubble so right-click /
@@ -2447,10 +2450,23 @@ export class JournalCaptureView extends ItemView {
     }
   }
 
-  private finishEntryRender(head: HTMLElement, bubble: HTMLElement, sourcePath: string): void {
+  private finishEntryRender(head: HTMLElement, bubble: HTMLElement, sourcePath: string, albumKey?: string): void {
     // Album-flow first: consecutive images merge into a row before links are
-    // hooked, so the moved embeds carry their listeners along.
+    // hooked, so the moved embeds carry their listeners along. Entries with
+    // many images then collapse WeChat-style; the expanded flag survives
+    // re-renders via expandedAlbums so live syncs don't yank it shut.
     groupImageEmbeds(bubble);
+    if (albumKey) {
+      applyAlbumCollapse(bubble, {
+        expanded: this.expandedAlbums.has(albumKey),
+        expandLabel: t('album.expand'),
+        collapseLabel: t('album.collapse'),
+        onToggle: (expanded) => {
+          if (expanded) this.expandedAlbums.add(albumKey);
+          else this.expandedAlbums.delete(albumKey);
+        },
+      });
+    }
     this.hookUpLinks(bubble, sourcePath);
     const tags = new Map<string, HTMLAnchorElement>();
     for (const link of Array.from(bubble.querySelectorAll<HTMLAnchorElement>('a.tag'))) {
@@ -2907,7 +2923,7 @@ export class JournalCaptureView extends ItemView {
     // Body: live text (reconciled) rendered as markdown.
     const bubble = row.createDiv({ cls: 'jp-timeline-bubble' });
     void MarkdownRenderer.render(this.app, fav.text, bubble, fav.filePath, day.scope)
-      .then(() => this.finishEntryRender(head, bubble, fav.filePath));
+      .then(() => this.finishEntryRender(head, bubble, fav.filePath, `${fav.filePath}|${fav.timestamp}`));
 
     // Clicking the row opens the daily note.
     row.addEventListener('click', (evt: MouseEvent) => {
