@@ -1563,9 +1563,7 @@ body.is-mobile:has(.jp-capture-root .jp-capture-input:focus-within) :is(.mobile-
   margin-top: 6px;
 }
 .jp-timeline-bubble .internal-embed {
-  display: inline-block;
-  vertical-align: top;
-  margin-right: 6px;
+  display: block;
 }
 /* Album flow: consecutive images share a line and wrap when out of space. */
 .jp-image-row {
@@ -1646,63 +1644,33 @@ body.is-mobile:has(.jp-capture-root .jp-capture-input:focus-within) :is(.mobile-
 }
 
 /* ── Image lightbox ──────────────────────────────────────────────────────
-   Fullscreen in-place viewer opened from timeline bubbles. The modal chrome
-   is stripped; the overlay fills the viewport and owns all gestures. */
-.jp-lightbox-modal .modal {
+   Fullscreen in-place viewer opened from timeline bubbles: fit-to-screen
+   image on a dark overlay; tap anywhere / × / Esc closes. Appended to
+   <body> directly, independent of Obsidian's modal sizing. */
+.jp-lightbox {
   position: fixed;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  display: flex;
-  overflow: visible;
-}
-.jp-lightbox-modal .modal-content {
-  flex: 1;
-  padding: 0;
-}
-.jp-lightbox-modal .modal-close-button {
-  display: none;
-}
-.jp-lightbox {
-  position: absolute;
-  inset: 0;
+  z-index: var(--layer-modal);
   display: flex;
   align-items: center;
   justify-content: center;
   background: rgba(0, 0, 0, 0.92);
-  overflow: hidden;
-  touch-action: none;
-  cursor: zoom-in;
-}
-.jp-lightbox--zoomed {
-  cursor: grab;
-}
-.jp-lightbox--interacting {
-  cursor: grabbing;
+  padding: 12px;
+  cursor: zoom-out;
 }
 .jp-lightbox img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  transform-origin: center center;
-  transition: transform 0.18s ease-out;
+  border-radius: 4px;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-}
-.jp-lightbox--interacting img {
-  transition: none;
 }
 .jp-lightbox-close {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 12px);
   right: calc(env(safe-area-inset-right, 0px) + 12px);
-  z-index: 1;
   width: 36px;
   height: 36px;
   border-radius: 50%;

@@ -5,6 +5,17 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.32.1] — 2026-12-05
+
+### Fixed
+
+- 图片灯箱弹窗尺寸异常、缩放手势失效：放弃对 Obsidian Modal 内部布局的样式覆盖，改为直接挂在 `<body>` 的全屏浮层，图片等比适配屏幕（object-fit: contain），点任意处 / × / Esc 关闭。
+- 恢复图片嵌入 `display: block`：文字与图片不再同行混排；图片并排仅由相册分组（连续纯图片合并成行）实现，混排条目中的图片回到文字下方的独立行。
+
+### Removed
+
+- 移除灯箱内的捏合/滚轮/双击缩放与拖动平移手势及配套手势模块（按需求简化为「合适展示放大图」）。
+
 ## [2.32.0] — 2026-12-05
 
 ### Added
