@@ -1637,11 +1637,6 @@ body.is-mobile:has(.jp-capture-root .jp-capture-input:focus-within) :is(.mobile-
 }
 /* Mobile: cap embedded image height so a portrait photo can't swallow the
    timeline; tapping the image opens the in-place lightbox. */
-.is-mobile .jp-timeline-bubble img,
-.is-mobile .jp-timeline-bubble .internal-embed img {
-  max-height: 200px;
-  width: auto;
-}
 
 /* ── Image lightbox ──────────────────────────────────────────────────────
    Fullscreen in-place viewer opened from timeline bubbles: fit-to-screen
@@ -3173,3 +3168,148 @@ body.is-mobile .jp-tab-bar {
 }
 .jp-month-grid [aria-current=date] .jp-month-tone { box-shadow: inset 0 0 0 2px var(--jp-stats-accent); font-weight: 700; }
 .jp-period-card .is-future { opacity: 0.5; }
+
+/* ── Card layout engine (editorial templates) ────────────────────────────
+   Content-aware templates applied by src/card-layout.ts. Class hooks land on
+   .jp-timeline-bubble; data-img-shape switches crop vs figure-plate branches
+   asynchronously. The on/off toggle lives in every day header. */
+.jp-timeline-bubble.jp-card {
+  font-size: 14px;
+  line-height: 1.75;
+  letter-spacing: 0.01em;
+}
+.jp-layout-wide .jp-timeline-bubble.jp-card {
+  font-size: 15px;
+  line-height: 1.8;
+}
+.jp-timeline-bubble.jp-card p + p {
+  margin-top: 8px;
+}
+.jp-timeline-bubble.jp-card input[type='checkbox'] {
+  accent-color: var(--jp-tl-dot, var(--interactive-accent, #7c3aed));
+}
+.jp-timeline-bubble.jp-card img {
+  max-height: 340px;
+}
+
+/* brief — serif standfirst with accent rule */
+.jp-timeline-bubble.jp-card--brief {
+  font-family: ui-serif, 'New York', 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  font-size: 16.5px;
+  line-height: 1.8;
+  padding: 14px 16px;
+  border-left: 3px solid var(--jp-tl-dot, var(--interactive-accent, #7c3aed));
+}
+
+/* essay — newspaper body: justified, drop cap on the first paragraph */
+.jp-timeline-bubble.jp-card--essay {
+  text-align: justify;
+  line-height: 1.78;
+}
+.jp-timeline-bubble.jp-card--essay > p:first-of-type::first-letter {
+  float: left;
+  font-family: ui-serif, 'Songti SC', 'Noto Serif SC', serif;
+  font-size: 2.4em;
+  line-height: 0.95;
+  padding: 3px 6px 0 0;
+  font-weight: 600;
+  color: var(--jp-tl-dot, var(--interactive-accent, #7c3aed));
+}
+
+/* figure — single-image feature */
+.jp-timeline-bubble.jp-card--figure .jp-card-body {
+  min-width: 0;
+}
+.jp-timeline-bubble.jp-card--figure img {
+  display: block;
+  max-height: 360px;
+  width: auto;
+  max-width: 100%;
+  border-radius: 10px;
+}
+.jp-timeline-bubble.jp-card--figure[data-img-shape='portrait'] img,
+.jp-timeline-bubble.jp-card--figure[data-img-shape='landscape'] img,
+.jp-timeline-bubble.jp-card--figure[data-img-shape='square'] img {
+  width: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+.jp-timeline-bubble.jp-card--figure[data-img-shape='portrait'] img {
+  aspect-ratio: 4 / 5;
+}
+.jp-timeline-bubble.jp-card--figure[data-img-shape='landscape'] img {
+  aspect-ratio: 3 / 2;
+}
+.jp-timeline-bubble.jp-card--figure[data-img-shape='square'] img {
+  aspect-ratio: 1 / 1;
+}
+/* screenshot branch — figure plate, never cropped */
+.jp-timeline-bubble.jp-card--figure[data-img-shape='tall'] :is(.internal-embed, p, .jp-image-row):has(img),
+.jp-timeline-bubble.jp-card--figure[data-img-shape='wide'] :is(.internal-embed, p, .jp-image-row):has(img) {
+  width: min(72%, 100%);
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--jp-tl-dot, var(--interactive-accent, #7c3aed)) 16%, transparent);
+  background: color-mix(in srgb, var(--jp-tl-dot, var(--interactive-accent, #7c3aed)) 4%, var(--background-primary, #ffffff));
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+.jp-timeline-bubble.jp-card--figure[data-img-shape='tall'] img,
+.jp-timeline-bubble.jp-card--figure[data-img-shape='wide'] img {
+  max-height: 360px;
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 4px;
+  object-fit: contain;
+}
+.jp-timeline-bubble.jp-card--figure[data-img-shape='wide'] :is(.internal-embed, p, .jp-image-row):has(img) {
+  width: 100%;
+}
+
+/* gallery / mosaic — contact-sheet grids */
+.jp-timeline-bubble.jp-card--gallery .jp-image-row,
+.jp-timeline-bubble.jp-card--mosaic .jp-image-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.jp-timeline-bubble.jp-card--gallery .jp-image-row img,
+.jp-timeline-bubble.jp-card--mosaic .jp-image-row img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  margin: 0;
+  border-radius: 8px;
+}
+.jp-timeline-bubble.jp-card--mosaic[data-img-count='3'] .jp-image-row img:first-child {
+  grid-column: 1 / -1;
+  aspect-ratio: 4 / 3;
+}
+
+/* audio cards */
+.jp-timeline-bubble.jp-card--audio audio {
+  width: 100%;
+  border-radius: 8px;
+}
+.jp-timeline-bubble.jp-card--audio .internal-embed:has(audio) {
+  margin: 6px 0 2px;
+}
+
+/* wide layout: figure split — text left, image right */
+.jp-layout-wide .jp-timeline-bubble.jp-card--figure[data-has-text='true'] {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  gap: 12px;
+  align-items: start;
+}
+.jp-layout-wide .jp-timeline-bubble.jp-card--figure[data-has-text='true'] > :not(.jp-card-body) {
+  grid-column: 2;
+  margin-top: 0;
+}
+
+/* day-header toggle for the layout engine */
+.jp-layout-toggle-btn.is-active {
+  color: var(--jp-tl-dot, var(--interactive-accent, #7c3aed));
+  opacity: 1;
+}

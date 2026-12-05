@@ -25,6 +25,8 @@ export interface JournalPartnerSettings {
   timestampFormatHistory: string[];
   /** Open the capture view after the workspace finishes loading. */
   openOnStartup: boolean;
+  /** Content-aware editorial card layouts in the capture timeline. */
+  cardLayoutEngine: boolean;
   /** Foreground color of the timestamp badge (light theme) */
   timestampColor: string;
   /** Background color of the timestamp badge (light theme) */
@@ -125,6 +127,7 @@ export const DEFAULT_SETTINGS: JournalPartnerSettings = {
   timestampFormat: 'HH:mm',
   timestampFormatHistory: [],
   openOnStartup: false,
+  cardLayoutEngine: true,
   timestampColor: '#7c3aed',
   timestampBgColor: '#ede9fe',
   timestampColorDark: '#a78bfa',

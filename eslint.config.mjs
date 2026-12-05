@@ -17,10 +17,10 @@ export default defineConfig([
     },
   },
   {
-    // image-flow.ts is deliberately framework-free: it is also bundled into
-    // headless-Chrome tests that run without Obsidian, where the plugin's
-    // DOM helpers (createDiv / win.createDiv) do not exist.
-    files: ["src/image-flow.ts"],
+    // image-flow.ts / card-layout.ts are deliberately framework-free: they
+    // are also bundled into headless-Chrome tests that run without Obsidian,
+    // where the plugin's DOM helpers (createDiv / win.createDiv) don't exist.
+    files: ["src/image-flow.ts", "src/card-layout.ts"],
     rules: {
       "obsidianmd/prefer-create-el": "off",
     },

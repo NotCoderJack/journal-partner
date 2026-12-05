@@ -5,6 +5,23 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.33.0] — 2026-12-05
+
+### Added
+
+- **卡片排版引擎**（杂志编辑风）：按内容形态自动套用版式模板，让每条记录都是「排出来的版面」——
+  - **短笺 brief**：≤48 字纯文字用衬线字体 + 左侧强调竖线，杂志引言框注语言
+  - **长文 essay**：≥320 字或 ≥4 段触发首字下沉 + 两端对齐的报纸正文排
+  - **单图特写 figure**：照片按比例统一裁切（竖 4:5 / 横 3:2 / 方 1:1）；长截图/超宽图不裁切，装入带边框底色的「图版框」，宽约 72% 不再霸屏
+  - **双图 gallery / 3–4 图 mosaic**：接触印相式方格网格；3 图时 1 大 2 小
+  - **音频卡**：录音条全宽胶囊化
+  - 宽布局（桌面）下单图 + 长文自动变左右双栏（文 55 / 图 45）
+- **日期栏统一切换开关**：每个日期标题卡右上角新增报纸图标按钮，一键在「编辑排版 ⇄ 原版平铺」间切换整条时间线，原地重排版（不重建流、不丢滚动位置、不退出搜索/收藏模式），状态持久化到 data.json；不新增设置页项目。
+
+### Changed
+
+- 图片尺寸策略由模板接管：移除移动端 200px 一刀切封顶，改由 figure 裁切 / 图版框 / 标准卡 340px 兜底分级控制。
+
 ## [2.32.1] — 2026-12-05
 
 ### Fixed

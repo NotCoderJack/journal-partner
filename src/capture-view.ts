@@ -45,6 +45,7 @@ import { EditEntryModal } from './edit-entry-modal';
 import { ShareCardModal } from './share-card-modal';
 import { openImageLightbox } from './image-lightbox';
 import { applyAlbumCollapse, groupImageEmbeds } from './image-flow';
+import { applyCardLayout, refineImageShapes, resetCardLayout } from './card-layout';
 import { hookUpTagFilters } from './tag-filter-links';
 import { getTimestampFormats, getTimestampPattern } from './time-format';
 
@@ -1293,6 +1294,7 @@ export class JournalCaptureView extends ItemView {
     this.renderDateTitle(headerText, day.date);
     headerText.createDiv({ cls: 'jp-timeline-header-sub', text: this.countLabel(entries.length, 'search') });
     this.addOpenNoteBtn(headerCard, day);
+    this.addLayoutToggleBtn(headerCard);
 
     const sourcePath = day.filePath ?? '';
     const sorted = sortJournalEntries(entries, this.plugin.settings.sortOrder, getTimestampFormats(this.plugin.settings));
@@ -2305,6 +2307,7 @@ export class JournalCaptureView extends ItemView {
     if (this.timelineMode !== 'review') {
       this.addOpenNoteBtn(headerCard, day);
     }
+    this.addLayoutToggleBtn(headerCard);
 
     if (entries.length === 0) {
       // Today with no entries — soft hint only
@@ -2466,6 +2469,12 @@ export class JournalCaptureView extends ItemView {
           else this.expandedAlbums.delete(albumKey);
         },
       });
+    }
+    // Editorial layout engine: content-aware template classes + async image
+    // shape refinement (photos crop, screenshots get a figure plate).
+    if (this.plugin.settings.cardLayoutEngine) {
+      applyCardLayout(bubble);
+      refineImageShapes(bubble);
     }
     this.hookUpLinks(bubble, sourcePath);
     const tags = new Map<string, HTMLAnchorElement>();
@@ -2894,6 +2903,7 @@ export class JournalCaptureView extends ItemView {
       cls: 'jp-timeline-header-sub',
       text: this.countLabel(survivors.length, 'daily'),
     });
+    this.addLayoutToggleBtn(headerCard);
 
     for (const { favorite, entry } of survivors) {
       this.renderFavoriteRow(day, favorite, entry);
@@ -3341,6 +3351,48 @@ export class JournalCaptureView extends ItemView {
     });
     setIcon(btn, 'crosshair');
     btn.addEventListener('click', () => void this.openDailyNoteByDate(day.date));
+  }
+
+  /**
+   * Day-header switch for the editorial card layout engine — flips the
+   * setting and re-layouts every bubble already in the DOM (no rebuild, so
+   * scroll position and search/favorites mode survive the toggle).
+   */
+  private addLayoutToggleBtn(headerCard: HTMLElement) {
+    const btn = headerCard.createEl('button', {
+      cls: this.plugin.settings.cardLayoutEngine
+        ? 'jp-timeline-open-btn jp-layout-toggle-btn is-active'
+        : 'jp-timeline-open-btn jp-layout-toggle-btn',
+      attr: { 'aria-label': t('layout.toggle') },
+    });
+    setIcon(btn, 'newspaper');
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      void this.toggleCardLayoutEngine();
+    });
+  }
+
+  /** Flip the engine setting and re-layout every visible bubble in place. */
+  private async toggleCardLayoutEngine(): Promise<void> {
+    this.plugin.settings.cardLayoutEngine = !this.plugin.settings.cardLayoutEngine;
+    await this.plugin.saveSettings();
+    this.applyLayoutEngineToExistingCards();
+    this.timelineEl
+      .querySelectorAll('.jp-layout-toggle-btn')
+      .forEach((el) => el.classList.toggle('is-active', this.plugin.settings.cardLayoutEngine));
+  }
+
+  /** Re-run (or clear) layout templates on all bubbles currently in the DOM. */
+  private applyLayoutEngineToExistingCards() {
+    const engineOn = this.plugin.settings.cardLayoutEngine;
+    this.timelineEl.querySelectorAll<HTMLElement>('.jp-timeline-bubble').forEach((bubble) => {
+      if (engineOn) {
+        applyCardLayout(bubble);
+        refineImageShapes(bubble);
+      } else {
+        resetCardLayout(bubble);
+      }
+    });
   }
 
   /** Open the daily note for `date` in a new center tab. */
