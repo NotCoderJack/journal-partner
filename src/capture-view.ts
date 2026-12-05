@@ -43,6 +43,7 @@ import { TodayTodos } from './today-todos';
 import { parseDailyTodos, setDailyTodoCompleted } from './todos';
 import { EditEntryModal } from './edit-entry-modal';
 import { ShareCardModal } from './share-card-modal';
+import { openImageLightbox } from './image-lightbox';
 import { hookUpTagFilters } from './tag-filter-links';
 import { getTimestampFormats, getTimestampPattern } from './time-format';
 
@@ -2523,7 +2524,10 @@ export class JournalCaptureView extends ItemView {
       embed.addEventListener('click', (evt) => {
         evt.preventDefault();
         evt.stopPropagation();
-        void this.app.workspace.openLinkText(target, sourcePath, true);
+        // In-place zoom preview; unresolved links still open as a tab.
+        if (!openImageLightbox(this.app, sourcePath, target)) {
+          void this.app.workspace.openLinkText(target, sourcePath, true);
+        }
       });
     });
   }

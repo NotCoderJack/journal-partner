@@ -5,6 +5,17 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.30.0] — 2026-12-05
+
+### Added
+
+- 时间线气泡中的图片改为**原地灯箱预览**：点击不再打开附件 Tab，而是弹出全屏查看器，支持双指捏合缩放（1–6 倍）、双击/双击缩放切换（2.5 倍）、放大后拖动平移（边界防漏出）、桌面端滚轮缩放；点空白处、点 × 或 Esc 关闭。时间线 / 搜索 / 标签 / 收藏四种模式均生效。
+- 新增纯函数手势模块 `lightbox-gesture.ts`（缩放锚点、平移边界钳制、点按判定）及配套单测。
+
+### Changed
+
+- 灯箱无法解析的失效图片链接仍回退为打开附件 Tab，行为向后兼容。
+
 ## [2.29.1] — 2026-12-05
 
 ### Added
