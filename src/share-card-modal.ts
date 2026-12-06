@@ -2,7 +2,7 @@ import { App, Component, MarkdownRenderer, Modal, Notice, Platform, TFile, reque
 import { extractTags, JournalEntry } from './section';
 import { isChinese, t, weekdayShort } from './i18n';
 import {
-  blobToDataUrl, extractShareImages, normalizeShareImageLink, renderShareCard,
+  arrayBufferToDataUrl, extractShareImages, normalizeShareImageLink, renderShareCard,
   resourceUrlAbsolutePath, ShareBlock, ShareCardContent, ShareCardOptions, ShareTemplate,
 } from './share-card-renderer';
 
@@ -192,7 +192,7 @@ export class ShareCardModal extends Modal {
     if (file instanceof TFile) {
       const bytes = await this.app.vault.readBinary(file);
       const mime = file.extension.toLowerCase() === 'svg' ? 'image/svg+xml' : `image/${file.extension.toLowerCase().replace('jpg', 'jpeg')}`;
-      return await this.loadImageElement(await blobToDataUrl(new Blob([bytes], { type: mime })));
+      return await this.loadImageElement(arrayBufferToDataUrl(bytes, mime));
     }
     if (/^https?:\/\//i.test(src)) {
       // data: URLs avoid a remote image tainting the export canvas.
@@ -206,7 +206,7 @@ export class ShareCardModal extends Modal {
         ]);
         if (response.status >= 400) throw new Error('Image request failed');
         return await this.loadImageElement(
-          await blobToDataUrl(new Blob([response.arrayBuffer], { type: response.headers['content-type'] || 'image/png' })),
+          arrayBufferToDataUrl(response.arrayBuffer, response.headers['content-type'] || 'image/png'),
         );
       } finally { window.clearTimeout(timer); }
     }
@@ -217,7 +217,8 @@ export class ShareCardModal extends Modal {
       try {
         const response = await fetch(src);
         if (!response.ok) throw new Error('Image request failed');
-        return await this.loadImageElement(await blobToDataUrl(await response.blob()));
+        const buffer = await response.arrayBuffer();
+        return await this.loadImageElement(arrayBufferToDataUrl(buffer, response.headers.get('content-type') || 'image/png'));
       } catch (error) {
         console.warn('[Journal Partner] share: resource fetch failed, loading the image element directly', src, error);
         return await this.loadImageElement(src);
@@ -227,9 +228,13 @@ export class ShareCardModal extends Modal {
     throw new Error('Image not found');
   }
 
-  /** Load an image element from a URL, with a hard timeout. */
+  /**
+   * Load an image element from a URL, with a hard timeout. Uses the plain
+   * `Image` constructor — no DOM-tree operations anywhere in this path, so
+   * iOS WebKit's node-tree guard can never fire.
+   */
   private async loadImageElement(url: string): Promise<HTMLImageElement> {
-    const image = this.canvas.ownerDocument.createEl('img');
+    const image = new Image();
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => { image.src = ''; reject(new Error('Image load timed out')); }, 15000);
       image.onload = () => { window.clearTimeout(timer); resolve(); };

@@ -5,6 +5,12 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.33.6] — 2026-12-06
+
+### Fixed
+
+- **真机根因修复**（占位符报 `The operation would yield an incorrect node tree.`）：图片加载路径里残留的 DOM 树操作——Obsidian `createEl('img')` DOM 辅助方法与 FileReader 读取——在 iOS WebView 的弹窗上下文中触发 WebKit 节点树守卫。现改为纯 JS 实现：`new Image()` 构造 + 手工分块 base64（btoa）生成 data URL，整条图片加载链路**零 DOM 树操作**。
+
 ## [2.33.5] — 2026-12-06
 
 ### Added

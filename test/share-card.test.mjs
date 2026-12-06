@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const outfile = path.join(tmpdir(), `jp-share-card-${process.pid}.mjs`);
 await build({ entryPoints: [new URL('../src/share-card-renderer.ts', import.meta.url).pathname], bundle: true, platform: 'node', format: 'esm', outfile, logLevel: 'silent' });
-const { extractShareImages, normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, wrapShareText } = await import(pathToFileURL(outfile).href);
+const { arrayBufferToDataUrl, extractShareImages, normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, wrapShareText } = await import(pathToFileURL(outfile).href);
 
 // A deterministic measuring/drawing context checks layout invariants without
 // depending on platform fonts. Pixel appearance still needs an Obsidian check.
@@ -163,4 +163,14 @@ test('extractShareImages pulls targets straight from the markdown source', () =>
   const f = extractShareImages('纯文字记录。', 'tok');
   assert.deepEqual(f.targets, []);
   assert.equal(f.marked, '纯文字记录。');
+});
+
+test('arrayBufferToDataUrl encodes bytes without any DOM involvement', () => {
+  const bytes = new TextEncoder().encode('hello');
+  assert.equal(arrayBufferToDataUrl(bytes.buffer, 'image/png'), 'data:image/png;base64,aGVsbG8=');
+  // Larger than one btoa chunk (0x8000) still round-trips cleanly.
+  const big = new Uint8Array(40000).fill(65);
+  const url = arrayBufferToDataUrl(big.buffer, 'image/jpeg');
+  assert.ok(url.startsWith('data:image/jpeg;base64,'));
+  assert.ok(url.length > 50000);
 });

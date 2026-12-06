@@ -294,14 +294,20 @@ export function renderShareCard(canvas: HTMLCanvasElement, content: ShareCardCon
 	}
 }
 
-/** Convert bytes into a data: URL — blob: URLs are flaky in iOS WebViews. */
-export function blobToDataUrl(blob: Blob): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(reader.result as string);
-		reader.onerror = () => reject(new Error('Image read failed'));
-		reader.readAsDataURL(blob);
-	});
+/**
+ * Bytes → data: URL without touching the DOM: chunked base64 via btoa.
+ * FileReader and blob: URLs are avoided on purpose — iOS WebViews throw
+ * "The operation would yield an incorrect node tree." from DOM-based
+ * readers inside detached/modal contexts.
+ */
+export function arrayBufferToDataUrl(buffer: ArrayBuffer, mime: string): string {
+	const bytes = new Uint8Array(buffer);
+	let binary = '';
+	const chunk = 0x8000;
+	for (let index = 0; index < bytes.length; index += chunk) {
+		binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+	}
+	return `data:${mime};base64,${btoa(binary)}`;
 }
 
 /** Strip alias/heading fragments and percent-encoding from an embed target. */
