@@ -1,6 +1,6 @@
 {
   "name": "journal-partner",
-  "version": "2.33.3",
+  "version": "2.33.4",
   "description": "Obsidian plugin – Journal timestamp highlighter",
   "main": "dist/main.js",
   "scripts": {

@@ -123,7 +123,8 @@ export class ShareCardModal extends Modal {
             try { blocks.push({ type: 'image', image: await this.loadImage(target) }); }
             catch (error) {
               console.warn('[Journal Partner] share: image could not be loaded', target, error);
-              blocks.push({ type: 'text', text: t('share.imageUnavailable') });
+              // Named placeholder: the card itself reports which target failed.
+              blocks.push({ type: 'text', text: `${t('share.imageUnavailable')}（${target}）` });
               missingMedia = true;
             }
             return;
@@ -243,12 +244,15 @@ export class ShareCardModal extends Modal {
    * URLs whose absolute path must be trimmed down to the vault root.
    */
   private resolveImageFile(link: string, rawSrc: string): TFile | null {
+    // Vault-root relative targets (e.g. `Medias/xxx.jpg`) hit directly.
+    const byPath = this.app.vault.getAbstractFileByPath(link);
+    if (byPath instanceof TFile) return byPath;
     const direct = this.app.metadataCache.getFirstLinkpathDest(link, this.sourcePath);
     if (direct instanceof TFile) return direct;
     const fromUrl = this.vaultRelativeFromResourceUrl(rawSrc) ?? this.vaultRelativeFromResourceUrl(link);
     if (fromUrl) {
-      const byPath = this.app.vault.getAbstractFileByPath(fromUrl);
-      if (byPath instanceof TFile) return byPath;
+      const nested = this.app.vault.getAbstractFileByPath(fromUrl);
+      if (nested instanceof TFile) return nested;
     }
     return null;
   }

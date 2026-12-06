@@ -5,6 +5,16 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.33.4] — 2026-12-06
+
+### Added
+
+- **失败自诊断**：图片加载失败时卡片占位符直接显示目标文件名（`[图片无法加载]（Medias/xxx.jpg）`），无需控制台即可从截图判断失败目标与运行版本。
+
+### Fixed
+
+- 图片解析补 vault 根路径直查（`getAbstractFileByPath`）作为第一优先路径，`Medias/…` 这类根目录相对路径零依赖命中。
+
 ## [2.33.3] — 2026-12-06
 
 ### Fixed
