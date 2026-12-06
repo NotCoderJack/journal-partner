@@ -2,8 +2,8 @@ import { App, Component, MarkdownRenderer, Modal, Notice, Platform, TFile, reque
 import { extractTags, JournalEntry } from './section';
 import { isChinese, t, weekdayShort } from './i18n';
 import {
-  normalizeShareImageLink, renderShareCard, ShareBlock, ShareCardContent, ShareCardOptions,
-  ShareTemplate, vaultPathFromResourceUrl,
+  normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, ShareBlock, ShareCardContent,
+  ShareCardOptions, ShareTemplate,
 } from './share-card-renderer';
 
 const TEMPLATES: ShareTemplate[] = ['paper', 'calendar', 'night'];
@@ -147,6 +147,13 @@ export class ShareCardModal extends Modal {
       for (const child of Array.from(host.childNodes)) await walk(child);
       flush();
       if (this.closed) return;
+      // Safety net: image syntax in the source but no image block extracted
+      // means the walker missed a form — surface it instead of failing silently.
+      const hasImageSyntax = /!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/.test(this.entry.text);
+      if (hasImageSyntax && blocks.every(block => block.type !== 'image')) {
+        console.warn('[Journal Partner] share: image syntax present but no image block was extracted', this.entry.text);
+        missingMedia = true;
+      }
       if (this.canvas.ownerDocument.fonts) await this.canvas.ownerDocument.fonts.ready;
       if (this.closed) return;
       const [year, month, day] = this.date.split('-').map(Number);
@@ -169,12 +176,13 @@ export class ShareCardModal extends Modal {
   private async loadImage(src: string): Promise<HTMLImageElement> {
     const link = normalizeShareImageLink(src);
     const file = this.resolveImageFile(link, src);
-    let blob: Blob;
     if (file instanceof TFile) {
       const bytes = await this.app.vault.readBinary(file);
       const mime = file.extension.toLowerCase() === 'svg' ? 'image/svg+xml' : `image/${file.extension.toLowerCase().replace('jpg', 'jpeg')}`;
-      blob = new Blob([bytes], { type: mime });
-    } else if (/^https?:\/\//i.test(src)) {
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      try { return await this.loadImageElement(url); } finally { URL.revokeObjectURL(url); }
+    }
+    if (/^https?:\/\//i.test(src)) {
       // Blob URLs avoid a remote image tainting the export canvas.
       let timer: number | undefined;
       try {
@@ -185,45 +193,77 @@ export class ShareCardModal extends Modal {
           }),
         ]);
         if (response.status >= 400) throw new Error('Image request failed');
-        blob = new Blob([response.arrayBuffer], { type: response.headers['content-type'] || 'image/png' });
+        const url = URL.createObjectURL(new Blob([response.arrayBuffer], { type: response.headers['content-type'] || 'image/png' }));
+        try { return await this.loadImageElement(url); } finally { URL.revokeObjectURL(url); }
       } finally { window.clearTimeout(timer); }
-    } else if (/^[a-z][a-z0-9+.-]*:/i.test(src)) {
-      // Standard-markdown images carry resolved resource URLs (app:// on
-      // desktop, the capacitor scheme on mobile); they are same-origin, so a
-      // plain fetch yields usable bytes without tainting the export canvas.
-      const response = await fetch(src);
-      if (!response.ok) throw new Error('Image request failed');
-      blob = await response.blob();
-    } else {
-      throw new Error('Image not found');
     }
-    if (blob.size > 20 * 1024 * 1024) throw new Error('Image too large');
-    const url = URL.createObjectURL(blob);
-    try {
-      const image = this.canvas.ownerDocument.createEl('img');
-      await new Promise<void>((resolve, reject) => {
-        const timer = window.setTimeout(() => { image.src = ''; reject(new Error('Image load timed out')); }, 15000);
-        image.onload = () => { window.clearTimeout(timer); resolve(); };
-        image.onerror = () => { window.clearTimeout(timer); reject(new Error('Image decode failed')); };
-        image.src = url;
-      });
-      return image;
-    } finally { URL.revokeObjectURL(url); }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(src)) {
+      // Last resort for resource URLs (app:// on desktop, capacitor on
+      // mobile): prefer a same-origin fetch for clean bytes, and fall back
+      // to a direct element load where the protocol rejects fetch.
+      try {
+        const response = await fetch(src);
+        if (!response.ok) throw new Error('Image request failed');
+        const url = URL.createObjectURL(await response.blob());
+        try { return await this.loadImageElement(url); } finally { URL.revokeObjectURL(url); }
+      } catch (error) {
+        console.warn('[Journal Partner] share: resource fetch failed, loading the image element directly', src, error);
+        return await this.loadImageElement(src);
+      }
+    }
+    console.warn('[Journal Partner] share: image could not be resolved', src);
+    throw new Error('Image not found');
+  }
+
+  /** Load an image element from a URL, with a hard timeout. */
+  private async loadImageElement(url: string): Promise<HTMLImageElement> {
+    const image = this.canvas.ownerDocument.createEl('img');
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => { image.src = ''; reject(new Error('Image load timed out')); }, 15000);
+      image.onload = () => { window.clearTimeout(timer); resolve(); };
+      image.onerror = () => { window.clearTimeout(timer); reject(new Error('Image decode failed')); };
+      image.src = url;
+    });
+    return image;
   }
 
   /**
    * Resolve an embed target to a vault file. Wiki-embed targets resolve via
    * the linkpath cache; standard-markdown images arrive as resolved resource
-   * URLs whose vault path must be peeled off first.
+   * URLs whose absolute path must be trimmed down to the vault root.
    */
   private resolveImageFile(link: string, rawSrc: string): TFile | null {
     const direct = this.app.metadataCache.getFirstLinkpathDest(link, this.sourcePath);
     if (direct instanceof TFile) return direct;
-    const fromUrl = vaultPathFromResourceUrl(rawSrc) ?? vaultPathFromResourceUrl(link);
+    const fromUrl = this.vaultRelativeFromResourceUrl(rawSrc) ?? this.vaultRelativeFromResourceUrl(link);
     if (fromUrl) {
       const byPath = this.app.vault.getAbstractFileByPath(fromUrl);
       if (byPath instanceof TFile) return byPath;
     }
+    return null;
+  }
+
+  /**
+   * Trim an app:// absolute filesystem path down to vault-relative form,
+   * using the adapter's base path (with the vault folder name as fallback).
+   * Resource URLs carry the absolute path without a leading separator and
+   * with Windows backslashes — both are normalized before the prefix match.
+   */
+  private vaultRelativeFromResourceUrl(url: string): string | null {
+    const absolute = resourceUrlAbsolutePath(url);
+    if (!absolute) return null;
+    const base = (this.app.vault.adapter as { basePath?: string }).basePath;
+    const normalize = (value: string) => value.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (typeof base === 'string' && base.length > 0) {
+      const normalizedBase = normalize(base).replace(/\/+$/, '');
+      const normalizedAbsolute = normalize(absolute);
+      if (normalizedAbsolute.toLowerCase().startsWith(normalizedBase.toLowerCase() + '/')) {
+        return normalizedAbsolute.slice(normalizedBase.length + 1);
+      }
+    }
+    const parts = normalize(absolute).split('/');
+    const folderIndex = parts.indexOf(this.app.vault.getName());
+    if (folderIndex >= 0 && folderIndex < parts.length - 1) return parts.slice(folderIndex + 1).join('/');
     return null;
   }
 

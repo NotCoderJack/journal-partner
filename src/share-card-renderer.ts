@@ -275,14 +275,14 @@ export function normalizeShareImageLink(src: string): string {
 }
 
 /**
- * Vault-relative path hidden inside an Obsidian resource URL
- * (`app://<instance>/<vaultFolder>/<path>?<mtime>`), or null when `url`
- * is not a resource URL. Standard-markdown images (`![](path)`) carry
+ * Decoded absolute filesystem path carried inside an Obsidian desktop
+ * resource URL (`app://<instance>/<absolute path>?<mtime>`), or null when
+ * `url` is not a resource URL. Standard-markdown images (`![](path)`) carry
  * these resolved URLs instead of the raw vault path.
  */
-export function vaultPathFromResourceUrl(url: string): string | null {
+export function resourceUrlAbsolutePath(url: string): string | null {
 	if (!/^app:\/\//i.test(url)) return null;
-	const match = /^app:\/\/[^/]+\/[^/]+\/(.+)$/i.exec(url.split('?')[0]);
+	const match = /^app:\/\/[^/]+\/(.+)$/i.exec(url.split('?')[0]);
 	if (!match) return null;
 	try {
 		return decodeURIComponent(match[1]);

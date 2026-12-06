@@ -5,6 +5,13 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.33.2] — 2026-12-05
+
+### Fixed
+
+- **分享卡片图片修复补强**（接 2.33.1）：桌面端 `app://` 资源地址内嵌的是**绝对文件系统路径**（`app://<id>/C:\Users\...\库\附件\x.png`），此前的「库名/相对路径」剥离正则必然失配；现改为用 vault adapter 的 basePath 做前缀精确剥离（以库名匹配为兜底）。资源 fetch 失败时降级为直接元素加载，彻底失败时输出控制台诊断日志。
+- 条目含图片语法但提取不到任何图片块时（walk 盲区），标记媒体警告并输出日志，不再静默。
+
 ## [2.33.1] — 2026-12-05
 
 ### Fixed
