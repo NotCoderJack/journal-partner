@@ -2,12 +2,11 @@ import { App, Component, MarkdownRenderer, Modal, Notice, Platform, TFile, reque
 import { extractTags, JournalEntry } from './section';
 import { isChinese, t, weekdayShort } from './i18n';
 import {
-  normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, ShareBlock, ShareCardContent,
-  ShareCardOptions, ShareTemplate,
+  extractShareImages, normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, ShareBlock,
+  ShareCardContent, ShareCardOptions, ShareTemplate,
 } from './share-card-renderer';
 
 const TEMPLATES: ShareTemplate[] = ['paper', 'calendar', 'night'];
-const IMAGE_EXTENSION = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#|]|$)/i;
 
 export interface ShareCardPreferences {
   template: ShareTemplate;
@@ -93,9 +92,14 @@ export class ShareCardModal extends Modal {
     const host = this.contentEl.createDiv({ cls: 'jp-share-markdown-source', attr: { 'aria-hidden': 'true' } });
     host.hidden = true;
     try {
+      // Image targets are extracted straight from the markdown source and
+      // swapped for unique text markers — platform-specific DOM resource URLs
+      // (app:// on desktop, capacitor on mobile) never enter the pipeline.
+      const token = `jpshareimg${Math.random().toString(36).slice(2, 8)}`;
+      const { marked, targets } = extractShareImages(this.entry.text, token);
       // Render Markdown locally first: export visible words instead of Markdown
       // delimiters, vault paths or raw HTML. Do not execute a DOM screenshot.
-      await MarkdownRenderer.render(this.app, this.entry.text, host, this.sourcePath, this.owner);
+      await MarkdownRenderer.render(this.app, marked, host, this.sourcePath, this.owner);
       if (this.closed) return;
       const blocks: ShareBlock[] = [];
       let text = '';
@@ -105,10 +109,25 @@ export class ShareCardModal extends Modal {
         if (cleaned) blocks.push({ type: 'text', text: cleaned });
         text = '';
       };
+      const markerPattern = new RegExp(`${token}(\\d+)end`);
       const walk = async (node: Node): Promise<void> => {
         if (this.closed) return;
         if (node.nodeType === 3) {
           const value = node.textContent || '';
+          // A marker hit becomes an image block, resolved from the original
+          // markdown target via the linkpath cache.
+          const marker = value.match(markerPattern);
+          if (marker) {
+            flush();
+            const target = targets[Number(marker[1])];
+            try { blocks.push({ type: 'image', image: await this.loadImage(target) }); }
+            catch (error) {
+              console.warn('[Journal Partner] share: image could not be loaded', target, error);
+              blocks.push({ type: 'text', text: t('share.imageUnavailable') });
+              missingMedia = true;
+            }
+            return;
+          }
           // Ignore HTML formatting between blocks, while retaining <br> and
           // literal whitespace in code. Markdown paragraphs add their own breaks.
           if (!value.trim() && value.includes('\n') && !node.parentElement?.closest('code, pre')) return;
@@ -120,14 +139,6 @@ export class ShareCardModal extends Modal {
         }
         if (!node.instanceOf(HTMLElement)) return;
         if (['SCRIPT', 'STYLE', 'BUTTON'].includes(node.tagName) || node.matches('a.tag')) return;
-        const embed = node.matches('.internal-embed') ? node.getAttribute('src') : null;
-        if (node.tagName === 'IMG' || (embed && IMAGE_EXTENSION.test(embed))) {
-          flush();
-          const src = embed || node.getAttribute('src') || '';
-          try { blocks.push({ type: 'image', image: await this.loadImage(src) }); }
-          catch { blocks.push({ type: 'text', text: t('share.imageUnavailable') }); missingMedia = true; }
-          return;
-        }
         if (node.matches('audio, video, .internal-embed')) {
           text += `\n${t('share.attachment')}\n`;
           return;
@@ -147,11 +158,10 @@ export class ShareCardModal extends Modal {
       for (const child of Array.from(host.childNodes)) await walk(child);
       flush();
       if (this.closed) return;
-      // Safety net: image syntax in the source but no image block extracted
-      // means the walker missed a form — surface it instead of failing silently.
-      const hasImageSyntax = /!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/.test(this.entry.text);
-      if (hasImageSyntax && blocks.every(block => block.type !== 'image')) {
-        console.warn('[Journal Partner] share: image syntax present but no image block was extracted', this.entry.text);
+      // Safety net: image targets extracted but none turned into image blocks
+      // means every load failed (already marked) or a load was skipped.
+      if (targets.length > 0 && blocks.every(block => block.type !== 'image')) {
+        console.warn('[Journal Partner] share: image targets present but no image block was drawn', targets);
         missingMedia = true;
       }
       if (this.canvas.ownerDocument.fonts) await this.canvas.ownerDocument.fonts.ready;

@@ -5,6 +5,14 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.33.3] — 2026-12-06
+
+### Fixed
+
+- **分享卡片图片改为源文本直取**（根因级重写，接 2.33.1/2.33.2）：不再从渲染后的 DOM 反推平台相关资源地址（桌面 `app://` / 移动 capacitor 协议，路径形态各异且难解析），改为直接从 Markdown 源文本提取图片目标（`![](Medias/x.jpg)`、`![[x.png|300]]` 两种语法，别名/尺寸后缀自动剥离），用 linkpath 缓存一步解析到 vault 文件。你日志里 `![](Medias/2026-12-05_….jpg)` 这类标准 Markdown 相对路径图片现在直接命中。
+- 音频/视频/未知嵌入不会被误当图片处理，仍走「附件」标记。
+- 失败路径全部带控制台诊断日志（目标、失败原因）。
+
 ## [2.33.2] — 2026-12-05
 
 ### Fixed

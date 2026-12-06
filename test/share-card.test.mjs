@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const outfile = path.join(tmpdir(), `jp-share-card-${process.pid}.mjs`);
 await build({ entryPoints: [new URL('../src/share-card-renderer.ts', import.meta.url).pathname], bundle: true, platform: 'node', format: 'esm', outfile, logLevel: 'silent' });
-const { normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, wrapShareText } = await import(pathToFileURL(outfile).href);
+const { extractShareImages, normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, wrapShareText } = await import(pathToFileURL(outfile).href);
 
 // A deterministic measuring/drawing context checks layout invariants without
 // depending on platform fonts. Pixel appearance still needs an Obsidian check.
@@ -127,4 +127,40 @@ test('resource URL absolute path extraction decodes the filesystem path', () => 
   );
   assert.equal(resourceUrlAbsolutePath('https://example.com/a.png'), null);
   assert.equal(resourceUrlAbsolutePath('attachments/a.png'), null);
+});
+
+test('extractShareImages pulls targets straight from the markdown source', () => {
+  // The exact production shape: standard markdown images with a folder path.
+  const a = extractShareImages(
+    '- 07:55 ![](Medias/2026-12-05_075506.jpg) 杭州的秋天在十二月份开始逐渐热烈',
+    'tok',
+  );
+  assert.deepEqual(a.targets, ['Medias/2026-12-05_075506.jpg']);
+  assert.match(a.marked, /tok0end/);
+  assert.doesNotMatch(a.marked, /!\[\]/);
+
+  // Multiple images keep document order.
+  const b = extractShareImages('![](Medias/1.jpg) ![](Medias/2.png) 文字', 'tok');
+  assert.deepEqual(b.targets, ['Medias/1.jpg', 'Medias/2.png']);
+  assert.ok(b.marked.indexOf('tok0end') < b.marked.indexOf('tok1end'));
+  assert.ok(b.marked.includes('文字'));
+
+  // Wiki embeds: alias and resize suffix stripped.
+  const c = extractShareImages('![[a.png|300]] ![[b.jpeg]]', 'tok');
+  assert.deepEqual(c.targets, ['a.png', 'b.jpeg']);
+
+  // Audio/video/unknown embeds stay untouched for the attachment marker.
+  const d = extractShareImages('![[rec.m4a]] ![[note.pdf]] ![](movie.mp4)', 'tok');
+  assert.deepEqual(d.targets, []);
+  assert.ok(d.marked.includes('![[rec.m4a]]'));
+  assert.ok(d.marked.includes('![](movie.mp4)'));
+
+  // Remote images are extracted too (fetched by the loader, not guessed from DOM).
+  const e = extractShareImages('![](https://example.com/a.png)', 'tok');
+  assert.deepEqual(e.targets, ['https://example.com/a.png']);
+
+  // Text without images is untouched.
+  const f = extractShareImages('纯文字记录。', 'tok');
+  assert.deepEqual(f.targets, []);
+  assert.equal(f.marked, '纯文字记录。');
 });

@@ -34,6 +34,37 @@ const SERIF = '"Songti SC", "Noto Serif CJK SC", "Noto Serif SC", Georgia, serif
 const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
 const TOO_TALL = 'This entry is too long to create a share card safely. Please share a shorter selection (the image would exceed 30,000 pixels in height).';
 
+/** Image file extensions eligible for share-card drawing. */
+export const SHARE_IMAGE_EXTENSION = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#|]|$)/i;
+
+/** One image target extracted from the markdown source (alias/size stripped). */
+export interface ShareImageExtraction {
+	/** Text with every eligible image replaced by `${token}${index}end` markers. */
+	marked: string;
+	/** Extracted vault/link targets, in document order. */
+	targets: string[];
+}
+
+const SHARE_IMAGE_SYNTAX = /!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+
+/**
+ * Replace image syntax in the source with unique text markers so the renderer
+ * only has to handle plain text — image targets are resolved straight from
+ * the markdown source instead of guessed back from platform-specific DOM
+ * resource URLs. Audio/video/unknown embeds stay untouched (the walker marks
+ * them as attachments).
+ */
+export function extractShareImages(text: string, token: string): ShareImageExtraction {
+	const targets: string[] = [];
+	const marked = text.replace(SHARE_IMAGE_SYNTAX, (match, wiki: string | undefined, md: string | undefined) => {
+		const target = (wiki ?? md ?? '').trim();
+		if (!target || !SHARE_IMAGE_EXTENSION.test(target)) return match;
+		targets.push(target);
+		return `\n\n${token}${targets.length - 1}end\n\n`;
+	});
+	return { marked, targets };
+}
+
 type Draw = (ctx: CanvasRenderingContext2D) => void;
 
 /**
