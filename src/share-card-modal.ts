@@ -2,8 +2,8 @@ import { App, Component, MarkdownRenderer, Modal, Notice, Platform, TFile, reque
 import { extractTags, JournalEntry } from './section';
 import { isChinese, t, weekdayShort } from './i18n';
 import {
-  extractShareImages, normalizeShareImageLink, renderShareCard, resourceUrlAbsolutePath, ShareBlock,
-  ShareCardContent, ShareCardOptions, ShareTemplate,
+  blobToDataUrl, extractShareImages, normalizeShareImageLink, renderShareCard,
+  resourceUrlAbsolutePath, ShareBlock, ShareCardContent, ShareCardOptions, ShareTemplate,
 } from './share-card-renderer';
 
 const TEMPLATES: ShareTemplate[] = ['paper', 'calendar', 'night'];
@@ -122,9 +122,11 @@ export class ShareCardModal extends Modal {
             const target = targets[Number(marker[1])];
             try { blocks.push({ type: 'image', image: await this.loadImage(target) }); }
             catch (error) {
-              console.warn('[Journal Partner] share: image could not be loaded', target, error);
-              // Named placeholder: the card itself reports which target failed.
-              blocks.push({ type: 'text', text: `${t('share.imageUnavailable')}（${target}）` });
+              const reason = this.message(error);
+              console.warn('[Journal Partner] share: image could not be loaded', target, reason);
+              // Named placeholder with the failure reason — the card itself
+              // reports the failing target and step without a console.
+              blocks.push({ type: 'text', text: `${t('share.imageUnavailable')}（${target} · ${reason}）` });
               missingMedia = true;
             }
             return;
@@ -190,11 +192,10 @@ export class ShareCardModal extends Modal {
     if (file instanceof TFile) {
       const bytes = await this.app.vault.readBinary(file);
       const mime = file.extension.toLowerCase() === 'svg' ? 'image/svg+xml' : `image/${file.extension.toLowerCase().replace('jpg', 'jpeg')}`;
-      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-      try { return await this.loadImageElement(url); } finally { URL.revokeObjectURL(url); }
+      return await this.loadImageElement(await blobToDataUrl(new Blob([bytes], { type: mime })));
     }
     if (/^https?:\/\//i.test(src)) {
-      // Blob URLs avoid a remote image tainting the export canvas.
+      // data: URLs avoid a remote image tainting the export canvas.
       let timer: number | undefined;
       try {
         const response = await Promise.race([
@@ -204,8 +205,9 @@ export class ShareCardModal extends Modal {
           }),
         ]);
         if (response.status >= 400) throw new Error('Image request failed');
-        const url = URL.createObjectURL(new Blob([response.arrayBuffer], { type: response.headers['content-type'] || 'image/png' }));
-        try { return await this.loadImageElement(url); } finally { URL.revokeObjectURL(url); }
+        return await this.loadImageElement(
+          await blobToDataUrl(new Blob([response.arrayBuffer], { type: response.headers['content-type'] || 'image/png' })),
+        );
       } finally { window.clearTimeout(timer); }
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(src)) {
@@ -215,8 +217,7 @@ export class ShareCardModal extends Modal {
       try {
         const response = await fetch(src);
         if (!response.ok) throw new Error('Image request failed');
-        const url = URL.createObjectURL(await response.blob());
-        try { return await this.loadImageElement(url); } finally { URL.revokeObjectURL(url); }
+        return await this.loadImageElement(await blobToDataUrl(await response.blob()));
       } catch (error) {
         console.warn('[Journal Partner] share: resource fetch failed, loading the image element directly', src, error);
         return await this.loadImageElement(src);
@@ -253,6 +254,13 @@ export class ShareCardModal extends Modal {
     if (fromUrl) {
       const nested = this.app.vault.getAbstractFileByPath(fromUrl);
       if (nested instanceof TFile) return nested;
+    }
+    // Last fallback: exact basename match across the vault (path resolution
+    // can miss when attachments live outside the expected folder layout).
+    const base = link.split('/').pop()?.toLowerCase();
+    if (base) {
+      const byName = this.app.vault.getFiles().find(file => file.name.toLowerCase() === base);
+      if (byName instanceof TFile) return byName;
     }
     return null;
   }

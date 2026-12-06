@@ -294,6 +294,16 @@ export function renderShareCard(canvas: HTMLCanvasElement, content: ShareCardCon
 	}
 }
 
+/** Convert bytes into a data: URL — blob: URLs are flaky in iOS WebViews. */
+export function blobToDataUrl(blob: Blob): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result as string);
+		reader.onerror = () => reject(new Error('Image read failed'));
+		reader.readAsDataURL(blob);
+	});
+}
+
 /** Strip alias/heading fragments and percent-encoding from an embed target. */
 export function normalizeShareImageLink(src: string): string {
 	const link = src.split('|')[0].split('#')[0];

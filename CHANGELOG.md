@@ -5,6 +5,17 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.33.5] — 2026-12-06
+
+### Added
+
+- **失败原因随卡片显示**：图片加载失败的占位符升级为 `[图片无法加载]（目标 · 失败原因）`，例如 `Image not found`（解析失败）/ `Image decode failed`（解码失败），从截图即可判断失败环节。
+
+### Fixed
+
+- vault 内图片改为 **data URL 加载**（FileReader 转换），绕开 iOS WKWebView 对 blob: URL 的兼容怪癖。
+- 图片解析追加按文件名全库精确匹配的最后兜底（附件目录结构特殊时仍可命中）。
+
 ## [2.33.4] — 2026-12-06
 
 ### Added
