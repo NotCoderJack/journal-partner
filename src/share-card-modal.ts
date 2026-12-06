@@ -2,7 +2,8 @@ import { App, Component, MarkdownRenderer, Modal, Notice, Platform, TFile, reque
 import { extractTags, JournalEntry } from './section';
 import { isChinese, t, weekdayShort } from './i18n';
 import {
-  renderShareCard, ShareBlock, ShareCardContent, ShareCardOptions, ShareTemplate,
+  normalizeShareImageLink, renderShareCard, ShareBlock, ShareCardContent, ShareCardOptions,
+  ShareTemplate, vaultPathFromResourceUrl,
 } from './share-card-renderer';
 
 const TEMPLATES: ShareTemplate[] = ['paper', 'calendar', 'night'];
@@ -166,8 +167,8 @@ export class ShareCardModal extends Modal {
   }
 
   private async loadImage(src: string): Promise<HTMLImageElement> {
-    const link = src.split('|')[0].split('#')[0];
-    const file = this.app.metadataCache.getFirstLinkpathDest(link, this.sourcePath);
+    const link = normalizeShareImageLink(src);
+    const file = this.resolveImageFile(link, src);
     let blob: Blob;
     if (file instanceof TFile) {
       const bytes = await this.app.vault.readBinary(file);
@@ -186,7 +187,16 @@ export class ShareCardModal extends Modal {
         if (response.status >= 400) throw new Error('Image request failed');
         blob = new Blob([response.arrayBuffer], { type: response.headers['content-type'] || 'image/png' });
       } finally { window.clearTimeout(timer); }
-    } else { throw new Error('Image not found'); }
+    } else if (/^[a-z][a-z0-9+.-]*:/i.test(src)) {
+      // Standard-markdown images carry resolved resource URLs (app:// on
+      // desktop, the capacitor scheme on mobile); they are same-origin, so a
+      // plain fetch yields usable bytes without tainting the export canvas.
+      const response = await fetch(src);
+      if (!response.ok) throw new Error('Image request failed');
+      blob = await response.blob();
+    } else {
+      throw new Error('Image not found');
+    }
     if (blob.size > 20 * 1024 * 1024) throw new Error('Image too large');
     const url = URL.createObjectURL(blob);
     try {
@@ -199,6 +209,22 @@ export class ShareCardModal extends Modal {
       });
       return image;
     } finally { URL.revokeObjectURL(url); }
+  }
+
+  /**
+   * Resolve an embed target to a vault file. Wiki-embed targets resolve via
+   * the linkpath cache; standard-markdown images arrive as resolved resource
+   * URLs whose vault path must be peeled off first.
+   */
+  private resolveImageFile(link: string, rawSrc: string): TFile | null {
+    const direct = this.app.metadataCache.getFirstLinkpathDest(link, this.sourcePath);
+    if (direct instanceof TFile) return direct;
+    const fromUrl = vaultPathFromResourceUrl(rawSrc) ?? vaultPathFromResourceUrl(link);
+    if (fromUrl) {
+      const byPath = this.app.vault.getAbstractFileByPath(fromUrl);
+      if (byPath instanceof TFile) return byPath;
+    }
+    return null;
   }
 
   private render(): void {

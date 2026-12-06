@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const outfile = path.join(tmpdir(), `jp-share-card-${process.pid}.mjs`);
 await build({ entryPoints: [new URL('../src/share-card-renderer.ts', import.meta.url).pathname], bundle: true, platform: 'node', format: 'esm', outfile, logLevel: 'silent' });
-const { wrapShareText, renderShareCard } = await import(pathToFileURL(outfile).href);
+const { normalizeShareImageLink, renderShareCard, vaultPathFromResourceUrl, wrapShareText } = await import(pathToFileURL(outfile).href);
 
 // A deterministic measuring/drawing context checks layout invariants without
 // depending on platform fonts. Pixel appearance still needs an Obsidian check.
@@ -99,4 +99,24 @@ test('completed task gets a localized label and blank signatures do not create a
   const text = calls.filter(call => call.type === 'text').map(call => call.text).join('\n');
   assert.match(text, /已完成任务/);
   assert.doesNotMatch(text, /记录生活，留住此刻/);
+});
+
+test('image link normalization strips alias, heading fragments and percent-encoding', () => {
+  assert.equal(normalizeShareImageLink('Pasted%20image%2020260101.png'), 'Pasted image 20260101.png');
+  assert.equal(normalizeShareImageLink('photo.png|300'), 'photo.png');
+  assert.equal(normalizeShareImageLink('gallery#cover'), 'gallery');
+  assert.equal(normalizeShareImageLink('attachments/a b.webp'), 'attachments/a b.webp');
+  // Malformed percent-encoding falls back to the raw target instead of throwing.
+  assert.equal(normalizeShareImageLink('100%iton.png'), '100%iton.png');
+});
+
+test('vault path extraction peels app:// resource URLs and rejects foreign schemes', () => {
+  assert.equal(vaultPathFromResourceUrl('app://0a1b2c/MyVault/attachments/a.png?1735689600000'), 'attachments/a.png');
+  assert.equal(vaultPathFromResourceUrl('app://0a1b2c/MyVault/Pasted%20image%2020260101.png'), 'Pasted image 20260101.png');
+  assert.equal(vaultPathFromResourceUrl('app://0a1b2c/MyVault/deep/nested/b.gif'), 'deep/nested/b.gif');
+  assert.equal(vaultPathFromResourceUrl('https://example.com/a.png'), null);
+  assert.equal(vaultPathFromResourceUrl('attachments/a.png'), null);
+  // capacitor-style mobile resource URLs are not app:// — recognized as null here,
+  // they are fetched directly by the modal instead of path-resolved.
+  assert.equal(vaultPathFromResourceUrl('capacitor://localhost/_capacitor_file_/x.png'), null);
 });

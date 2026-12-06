@@ -5,6 +5,13 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.33.1] — 2026-12-05
+
+### Fixed
+
+- **分享卡片图片无法加载**：标准 Markdown 图片（`![](path)`，Obsidian 关闭 WikiLinks 时插件粘贴图片即此格式）渲染后携带的是 `app://` 资源地址（移动端为 capacitor 协议），原加载逻辑只认 vault 内 wiki 嵌入和 `https?://` 外链，两条路都不匹配 → 预览显示「[图片无法加载]」。现在资源地址直接同源 fetch 取字节（不污染导出画布），并支持从资源 URL 中剥离 vault 相对路径做二次解析。
+- Wiki 嵌入目标带百分号编码（如 `Pasted%20image%20….png`）时解析失败：链接规范化阶段统一解码后再走 linkpath 缓存。
+
 ## [2.33.0] — 2026-12-05
 
 ### Added

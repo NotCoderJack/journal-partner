@@ -262,3 +262,31 @@ export function renderShareCard(canvas: HTMLCanvasElement, content: ShareCardCon
 		throw new Error(`The share card could not be drawn. Please try again. ${error instanceof Error ? error.message : String(error)}`);
 	}
 }
+
+/** Strip alias/heading fragments and percent-encoding from an embed target. */
+export function normalizeShareImageLink(src: string): string {
+	const link = src.split('|')[0].split('#')[0];
+	try {
+		return decodeURIComponent(link);
+	} catch {
+		// Malformed percent-encoding — the raw target is the best we have.
+		return link;
+	}
+}
+
+/**
+ * Vault-relative path hidden inside an Obsidian resource URL
+ * (`app://<instance>/<vaultFolder>/<path>?<mtime>`), or null when `url`
+ * is not a resource URL. Standard-markdown images (`![](path)`) carry
+ * these resolved URLs instead of the raw vault path.
+ */
+export function vaultPathFromResourceUrl(url: string): string | null {
+	if (!/^app:\/\//i.test(url)) return null;
+	const match = /^app:\/\/[^/]+\/[^/]+\/(.+)$/i.exec(url.split('?')[0]);
+	if (!match) return null;
+	try {
+		return decodeURIComponent(match[1]);
+	} catch {
+		return match[1];
+	}
+}
