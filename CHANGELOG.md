@@ -5,7 +5,18 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.33.6] — 2026-12-06
+## [2.34.0] — 2026-12-07
+
+### Added
+
+- **豆包语音识别（火山引擎）接入——手机端可用**：新增随插件发布的 [Cloudflare Worker 中转](worker/README.md)（`worker/` 目录，免费层即可）。插件把 OpenAI 兼容端点指向 Worker 后，录音识别由豆包大模型（doubao-seed-asr）完成，手机/桌面同一配置，逐句实时出字。Worker 在服务端完成 `x-api-key` WebSocket 握手鉴权——这是手机 WebView 做不到的事（火山网关在握手层强制校验自定义头，实测无头/query 均被 400/401 拒绝）。
+- **STT 音频统一 16 kHz**：识别上传的 WAV 现在固定重采样到 16 kHz 单声道 16-bit（线性插值，`src/audio-resample.ts`），满足火山 SAUC 硬性要求；对 OpenAI 官方 whisper 接口同样兼容。
+- **非实时转写改发 PCM**：非实时模式此前整段发 MediaRecorder 的 m4a/webm 容器，压缩容器无法被火山侧解码；现在非实时模式也开启麦克风 PCM 采集，整段以 16 kHz WAV 提交（识别失败时回落原容器）。
+
+### Changed
+
+- Worker 部署为可选组件：不部署不影响现有 OpenAI 兼容/whisper 用法；部署后仅需把「STT 端点 / API Key」换成 Worker 地址与共享密钥。协议实现见 `worker/src/sauc-protocol.mjs`（SAUC 二进制帧编解码 + WAV 解析，21 项 node:test 覆盖）。
+
 
 ### Fixed
 

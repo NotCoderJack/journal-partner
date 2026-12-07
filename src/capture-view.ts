@@ -46,6 +46,7 @@ import { ShareCardModal } from './share-card-modal';
 import { openImageLightbox } from './image-lightbox';
 import { applyAlbumCollapse, groupImageEmbeds } from './image-flow';
 import { applyCardLayout, refineImageShapes, resetCardLayout } from './card-layout';
+import { TARGET_SAMPLE_RATE, encodeWav, mergeFrames, resampleTo16k } from './audio-resample';
 import { hookUpTagFilters } from './tag-filter-links';
 import { getTimestampFormats, getTimestampPattern } from './time-format';
 
@@ -4103,6 +4104,9 @@ class CaptureComposer extends Component {
     let realtimeProcessor: ScriptProcessorNode | null = null;
     let realtimeTimer: number | null = null;
     let segmentFrames: Float32Array[] = []; // current VAD segment being built
+    // Full-recording PCM for non-realtime STT: the transcription proxy only
+    // accepts WAV/PCM audio, so the mic tap must run in that mode too.
+    let recordingFrames: Float32Array[] = [];
     let vadSilenceSamples = 0; // consecutive silent samples within the segment
     let vadSegmentSamples = 0; // total samples in the current segment
     let lastTranscript = ''; // trailing text from the previous segment → prompt context
@@ -4149,6 +4153,7 @@ class CaptureComposer extends Component {
         analyser = null;
       }
       segmentFrames = [];
+      recordingFrames = [];
       vadSilenceSamples = 0;
       vadSegmentSamples = 0;
       lastTranscript = '';
@@ -4287,40 +4292,6 @@ class CaptureComposer extends Component {
       realtimeBaseCursor = pos + text.length;
     };
 
-    // Encode captured Float32 PCM frames into a standalone 16-bit PCM WAV
-    // blob — independently decodable, so every chunk transcribes on its own.
-    const encodeWav = (frames: Float32Array[], sampleRate: number): Blob => {
-      const total = frames.reduce((n, f) => n + f.length, 0);
-      if (total === 0) return new Blob([], { type: 'audio/wav' });
-      const buffer = new ArrayBuffer(44 + total * 2);
-      const view = new DataView(buffer);
-      const writeStr = (off: number, s: string) => {
-        for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
-      };
-      writeStr(0, 'RIFF');
-      view.setUint32(4, 36 + total * 2, true);
-      writeStr(8, 'WAVE');
-      writeStr(12, 'fmt ');
-      view.setUint32(16, 16, true);
-      view.setUint16(20, 1, true);          // PCM
-      view.setUint16(22, 1, true);          // mono
-      view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * 2, true);
-      view.setUint16(32, 2, true);
-      view.setUint16(34, 16, true);
-      writeStr(36, 'data');
-      view.setUint32(40, total * 2, true);
-      let off = 44;
-      for (const frame of frames) {
-        for (let i = 0; i < frame.length; i++) {
-          let s = Math.max(-1, Math.min(1, frame[i]));
-          view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-          off += 2;
-        }
-      }
-      return new Blob([buffer], { type: 'audio/wav' });
-    };
-
     // RMS energy of a PCM frame → drives voice-activity detection.
     const frameRms = (frame: Float32Array): number => {
       let sum = 0;
@@ -4334,7 +4305,9 @@ class CaptureComposer extends Component {
     const transcribeSegment = (frames: Float32Array[], sr: number) => {
       pendingFlush = pendingFlush.then(async () => {
         if (this.disposed) return;
-        const wav = encodeWav(frames, sr);
+        // SAUC-compatible endpoints (e.g. the Volcengine proxy worker) accept
+        // 16 kHz PCM only; OpenAI-compatible endpoints accept it just as well.
+        const wav = encodeWav([resampleTo16k(mergeFrames(frames), sr)], TARGET_SAMPLE_RATE);
         if (wav.size < 4000) return; // too short → unstable transcript, skip
         try {
           // Feed the tail of the prior transcript as context so cross-segment
@@ -4456,6 +4429,12 @@ class CaptureComposer extends Component {
           // user can reload the plugin and the text already on screen is kept.
           if (realtimeActive && audioCtx) flushCurrentSegment();
           const flushChain = pendingFlush;
+          // Snapshot the tapped PCM before teardown closes the AudioContext —
+          // non-realtime STT re-encodes it as 16 kHz WAV (proxy workers reject
+          // the m4a container the MediaRecorder produces).
+          const recordedFrames = recordingFrames;
+          const recordedSampleRate = audioCtx?.sampleRate ?? 0;
+          recordingFrames = [];
           teardownAnalyser();
           const audioBlob = new Blob(audioChunks, { type: outType });
           const wantSTT = sttConfigured();
@@ -4473,10 +4452,15 @@ class CaptureComposer extends Component {
             let text = '';
             // In realtime mode, keep the streamed draft as-is (faster, no
             // extra API call) and just append audio. In non-realtime mode,
-            // transcribe the full recording now.
+            // transcribe the full recording now — preferring the tapped PCM
+            // (16 kHz WAV, required by SAUC proxy workers) and falling back
+            // to the recorded container when the tap never came up.
             if (!realtimeActive && wantSTT) {
               try {
-                text = (await this.transcribeAudio(audioBlob)).trim();
+                const pcmWav = recordedFrames.length > 0 && recordedSampleRate > 0
+                  ? encodeWav([resampleTo16k(mergeFrames(recordedFrames), recordedSampleRate)], TARGET_SAMPLE_RATE)
+                  : null;
+                text = (await this.transcribeAudio(pcmWav ?? audioBlob)).trim();
               } catch (err) {
                 new Notice(t('notice.sttFailed', { msg: err instanceof Error ? err.message : String(err) }));
               }
@@ -4525,17 +4509,25 @@ class CaptureComposer extends Component {
 
           // Realtime capture: tap the same source via a ScriptProcessor and
           // segment by voice activity (silence boundaries) for transcription.
-          if (realtimeActive) {
-            realtimeRegionStart = this.input.getSelection().from;
-            realtimeBaseCursor = realtimeRegionStart;
-            lastTranscript = '';
-            segmentFrames = [];
-            vadSilenceSamples = 0;
-            vadSegmentSamples = 0;
-            vadFirstSegment = true;
+          // Non-realtime STT still needs the tap — the full-recording PCM is
+          // what gets encoded to WAV for transcription on stop.
+          const collectFullRecording = !realtimeActive && sttConfigured();
+          if (realtimeActive || collectFullRecording) {
+            if (realtimeActive) {
+              realtimeRegionStart = this.input.getSelection().from;
+              realtimeBaseCursor = realtimeRegionStart;
+              lastTranscript = '';
+              segmentFrames = [];
+              vadSilenceSamples = 0;
+              vadSegmentSamples = 0;
+              vadFirstSegment = true;
+            }
+            recordingFrames = [];
             const sp = audioCtx.createScriptProcessor(VAD_FRAME, 1, 1);
             sp.onaudioprocess = (ev: AudioProcessingEvent) => {
-              ingestFrame(ev.inputBuffer.getChannelData(0));
+              const frame = ev.inputBuffer.getChannelData(0);
+              if (collectFullRecording) recordingFrames.push(new Float32Array(frame));
+              if (realtimeActive) ingestFrame(frame);
             };
             source.connect(sp);
             // ScriptProcessor must connect somewhere to fire; analyser suffices.

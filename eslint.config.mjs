@@ -7,7 +7,10 @@ import obsidianmd from "eslint-plugin-obsidianmd";
 export default defineConfig([
   ...obsidianmd.configs.recommended,
   {
-    ignores: ["dist/**", "node_modules/**", "main.js", "styles.css", "test/**"],
+    // worker/worker.js is a generated single-file bundle (npm run build:worker)
+    // for the Cloudflare Workers runtime — Obsidian timer/requestUrl rules do
+    // not apply there; the lintable source lives in worker/src/.
+    ignores: ["dist/**", "node_modules/**", "main.js", "styles.css", "test/**", "worker/worker.js"],
   },
   {
     files: ["**/*.ts"],
@@ -35,6 +38,17 @@ export default defineConfig([
         name: "fetch",
         message: "Use requestUrl for network requests. Local same-origin resource fetches (app:// / capacitor) are exempt here — restrict to those schemes.",
       }],
+    },
+  },
+  {
+    // worker/src runs on the Cloudflare Workers runtime, not inside Obsidian:
+    // bare setTimeout and a WebSocket-upgrade fetch are the platform's own
+    // primitives there (the upgrade fetch is how custom auth headers reach
+    // openspeech.bytedance.com).
+    files: ["worker/src/**/*.mjs", "worker/src/**/*.js"],
+    rules: {
+      "no-restricted-globals": "off",
+      "obsidianmd/prefer-window-timers": "off",
     },
   },
 ]);

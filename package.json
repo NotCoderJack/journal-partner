@@ -1,6 +1,6 @@
 {
   "name": "journal-partner",
-  "version": "2.33.6",
+  "version": "2.34.0",
   "description": "Obsidian plugin – Journal timestamp highlighter",
   "main": "dist/main.js",
   "scripts": {
@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "node --test test/*.test.mjs",
+    "build:worker": "esbuild worker/src/worker.js --bundle --format=esm --target=es2022 --charset=utf8 --outfile=worker/worker.js",
     "deploy": "bash deploy.sh"
   },
   "keywords": [

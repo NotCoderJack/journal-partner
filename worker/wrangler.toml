@@ -1,0 +1,8 @@
+name = "journal-partner-stt"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+# Secrets (set via `wrangler secret put` or the dashboard):
+#   VOLC_API_KEY   — 火山引擎控制台 API Key（x-api-key 鉴权）
+#   WORKER_SECRET  — 插件侧填写的共享密钥（Bearer 鉴权）
+#   VOLC_RESOURCE_ID — 可选，默认 volc.seedasr.sauc.duration
