@@ -5,6 +5,12 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.34.4] — 2026-12-08
+
+### Fixed
+
+- **非实时整段转写加自适应超时封顶**（15 秒 + 音频时长，上限 120 秒）——此前这是唯一没有超时保护的转写路径，请求黑洞时「转写中」状态会无限期卡住。至此实时段落（5 秒/段）与非实时整段（自适应封顶）两条路径都有硬上限，交互不再可能被转写挂死。
+
 ## [2.34.3] — 2026-12-08
 
 ### Changed

@@ -4478,13 +4478,29 @@ class CaptureComposer extends Component {
             // (16 kHz WAV, required by SAUC proxy workers) and falling back
             // to the recorded container when the tap never came up.
             if (!realtimeActive && wantSTT) {
+              // Same interaction-first rule as the realtime segments: the
+              // full-recording wait is capped (proportional to the audio's
+              // own length, never unbounded), so a hung request can never
+              // wedge the editor on "转写中".
+              let finalTimer: number | undefined;
+              const budget = Math.max(
+                15000,
+                Math.min(15000 + (recordedFrames.reduce((n, f) => n + f.length, 0) / TARGET_SAMPLE_RATE) * 1000, 120000),
+              );
               try {
                 const pcmWav = recordedFrames.length > 0 && recordedSampleRate > 0
                   ? encodeWav([resampleTo16k(mergeFrames(recordedFrames), recordedSampleRate)], TARGET_SAMPLE_RATE)
                   : null;
-                text = (await this.transcribeAudio(pcmWav ?? audioBlob)).trim();
+                text = (await Promise.race([
+                  this.transcribeAudio(pcmWav ?? audioBlob),
+                  new Promise<never>((_, reject) => {
+                    finalTimer = window.setTimeout(() => reject(new Error('STT wait timed out')), budget);
+                  }),
+                ])).trim();
               } catch (err) {
                 new Notice(t('notice.sttFailed', { msg: err instanceof Error ? err.message : String(err) }));
+              } finally {
+                window.clearTimeout(finalTimer);
               }
             }
             // Drain any still-in-flight live segments before we touch the
