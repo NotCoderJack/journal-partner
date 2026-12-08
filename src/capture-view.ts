@@ -47,7 +47,7 @@ import { openImageLightbox } from './image-lightbox';
 import { applyAlbumCollapse, groupImageEmbeds } from './image-flow';
 import { applyCardLayout, refineImageShapes, resetCardLayout } from './card-layout';
 import { TARGET_SAMPLE_RATE, encodeWav, mergeFrames, resampleTo16k } from './audio-resample';
-import { OrderedCompletionQueue } from './ordered-queue';
+import { VoiceDictation } from './voice-dictation';
 import { hookUpTagFilters } from './tag-filter-links';
 import { getTimestampFormats, getTimestampPattern } from './time-format';
 
@@ -4110,17 +4110,13 @@ class CaptureComposer extends Component {
     let recordingFrames: Float32Array[] = [];
     let vadSilenceSamples = 0; // consecutive silent samples within the segment
     let vadSegmentSamples = 0; // total samples in the current segment
-    let lastTranscript = ''; // trailing text from the previous segment → prompt context
     let realtimeBaseCursor = 0; // insertion point for streamed text
     let realtimeRegionStart = 0; // textarea index where the streamed region begins
     let realtimeActive = false; // whether live streaming is on for this session
-    const insertChain = new OrderedCompletionQueue(); // serializes streamed-text insertion (network runs in parallel)
-    const segmentRequests = new Set<Promise<void>>(); // in-flight segment uploads, drained on stop
+    // Realtime dictation engine — instantiated per recording session once the
+    // editor sink (appendStreamedText) exists.
+    let dictation: VoiceDictation | null = null;
     let vadFirstSegment = true; // until the first segment flushes, allow an early first-word cut
-    // Realtime STT swallows per-segment failures so one bad chunk doesn't kill
-    // the session — but the user must hear about a systemic failure (wrong
-    // endpoint/model/key) once, instead of "recording works, nothing appears".
-    let sttErrorNotified = false;
     // VAD tuning (sample-based so it adapts to any sample rate).
     const VAD_FRAME = 4096;            // ScriptProcessor buffer size
     const VAD_ENERGY_RMS = 0.012;      // below this RMS → considered silence (lowered so brief in-speech dips aren't misread as pauses)
@@ -4158,7 +4154,7 @@ class CaptureComposer extends Component {
       recordingFrames = [];
       vadSilenceSamples = 0;
       vadSegmentSamples = 0;
-      lastTranscript = '';
+      dictation = null;
     };
 
     // Pick the best supported recording mime, preferring m4a (mp4) and
@@ -4294,6 +4290,23 @@ class CaptureComposer extends Component {
       realtimeBaseCursor = pos + text.length;
     };
 
+    // Realtime STT swallows per-segment failures so one bad chunk doesn't kill
+    // the session — but the user must hear about a systemic failure (wrong
+    // endpoint/model/key) once, instead of "recording works, nothing appears".
+    const onDictationError = (msg: string) => {
+      new Notice(t('notice.sttFailed', { msg }));
+    };
+    // A fresh engine per recording keeps prompt/error state session-scoped.
+    const startDictation = () => new VoiceDictation(
+      {
+        transcribe: (wav, prompt) => this.transcribeAudio(wav, prompt),
+        append: appendStreamedText,
+        isDisposed: () => this.disposed,
+        onError: onDictationError,
+      },
+      { segmentTimeoutMs: 12000 },
+    );
+
     // RMS energy of a PCM frame → drives voice-activity detection.
     const frameRms = (frame: Float32Array): number => {
       let sum = 0;
@@ -4301,54 +4314,11 @@ class CaptureComposer extends Component {
       return Math.sqrt(sum / frame.length);
     };
 
-    // Transcribe one VAD segment. Segment uploads run IN PARALLEL (each
-    // starts immediately); only the text insertion is serialized via
-    // insertChain so sentences land in the editor in spoken order. The hard
-    // cap keeps a hung request from holding the chain — sized generously
-    // enough that slow-but-successful cross-border segments (2-8s) survive;
-    // only genuinely dead requests get cancelled.
-    const SEGMENT_TIMEOUT_MS = 12000;
+    // Hand one VAD segment to the dictation engine. Uploads run in parallel;
+    // the engine serializes text insertion in spoken order and cancels hung
+    // uploads after the segment timeout.
     const transcribeSegment = (frames: Float32Array[], sr: number) => {
-      const network = (async (): Promise<string> => {
-        // SAUC-compatible endpoints (e.g. the Volcengine proxy worker) accept
-        // 16 kHz PCM only; OpenAI-compatible endpoints accept it just as well.
-        const wav = encodeWav([resampleTo16k(mergeFrames(frames), sr)], TARGET_SAMPLE_RATE);
-        if (wav.size < 4000) return ''; // too short → unstable transcript, skip
-        let segmentTimer: number | undefined;
-        try {
-          // Feed the tail of the completed transcript as context so cross-
-          // segment homophones / word-boundary carryover resolve correctly.
-          const promptText = lastTranscript.slice(-64);
-          return (await Promise.race([
-            this.transcribeAudio(wav, promptText),
-            new Promise<never>((_, reject) => {
-              segmentTimer = window.setTimeout(() => reject(new Error('STT segment timed out')), SEGMENT_TIMEOUT_MS);
-            }),
-          ])).trim();
-        } catch (err) {
-          // A failed segment shouldn't kill the live session — drop and continue,
-          // but surface the first failure so a bad endpoint/model/key isn't a
-          // silent dead end.
-          if (!sttErrorNotified) {
-            sttErrorNotified = true;
-            new Notice(
-              t('notice.sttFailed', {
-                msg: err instanceof Error ? err.message : String(err),
-              }),
-            );
-          }
-          return '';
-        } finally {
-          window.clearTimeout(segmentTimer);
-        }
-      })();
-      const tracked = network.then((text) => insertChain.run(async () => {
-        if (this.disposed || text.length === 0) return;
-        appendStreamedText(text);
-        lastTranscript = (lastTranscript + text).slice(-256);
-      }));
-      segmentRequests.add(tracked);
-      void tracked.catch(() => {}).finally(() => segmentRequests.delete(tracked));
+      dictation?.submit(frames, sr);
     };
 
     // Flush whatever is currently accumulated in the segment buffer. Used both
@@ -4439,15 +4409,12 @@ class CaptureComposer extends Component {
           // segment's `appendStreamedText` has run, otherwise a slow final
           // segment would land AFTER the embed (re-ordering the text).
           //
-          // The drain is bounded by the 20s per-segment timeout, so awaiting
-          // it cannot hang forever. The waveform is torn down immediately so
+          // The drain is bounded by the per-segment timeout, so awaiting it
+          // cannot hang forever. The waveform is torn down immediately so
           // the UI doesn't appear stuck; only the final text append waits on
           // the network.
           if (realtimeActive && audioCtx) flushCurrentSegment();
-          // Drain every in-flight segment upload, then let the ordered
-          // insertion chain place whatever is still queued (bounded by the
-          // 20s per-segment timeout — this cannot hang forever).
-          const flushChain = Promise.allSettled([...segmentRequests]);
+          const flushChain = dictation?.drain() ?? Promise.resolve();
           // Snapshot the tapped PCM before teardown closes the AudioContext —
           // non-realtime STT re-encodes it as 16 kHz WAV (proxy workers reject
           // the m4a container the MediaRecorder produces).
@@ -4551,7 +4518,7 @@ class CaptureComposer extends Component {
             if (realtimeActive) {
               realtimeRegionStart = this.input.getSelection().from;
               realtimeBaseCursor = realtimeRegionStart;
-              lastTranscript = '';
+              dictation = startDictation();
               segmentFrames = [];
               vadSilenceSamples = 0;
               vadSegmentSamples = 0;
