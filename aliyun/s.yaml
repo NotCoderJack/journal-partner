@@ -1,0 +1,33 @@
+edition: 3.0.0
+name: journal-partner-stt
+access: default
+
+vars:
+  region: cn-hangzhou
+
+resources:
+  journal-partner-stt:
+    component: fc3
+    props:
+      region: ${vars.region}
+      functionName: journal-partner-stt
+      description: Journal Partner 语音转写代理（火山 SAUC 大模型流式识别）
+      runtime: custom.nodejs20
+      cpu: 0.35
+      memorySize: 512
+      handler: index.handler
+      port: 9000
+      timeout: 120
+      code: ./dist/fc-deploy.zip
+      environmentVariables:
+        VOLC_API_KEY: SET_ME
+        WORKER_SECRET: SET_ME
+      triggers:
+        - triggerName: httpTrigger
+          triggerType: http
+          triggerConfig:
+            authType: anonymous
+            methods:
+              - GET
+              - POST
+              - OPTIONS

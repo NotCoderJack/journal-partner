@@ -10,7 +10,7 @@ export default defineConfig([
     // worker/worker.js is a generated single-file bundle (npm run build:worker)
     // for the Cloudflare Workers runtime — Obsidian timer/requestUrl rules do
     // not apply there; the lintable source lives in worker/src/.
-    ignores: ["dist/**", "node_modules/**", "main.js", "styles.css", "test/**", "worker/worker.js", "worker/.wrangler/**"],
+    ignores: ["dist/**", "node_modules/**", "main.js", "styles.css", "test/**", "worker/worker.js", "worker/.wrangler/**", "aliyun/dist/**"],
   },
   {
     files: ["**/*.ts"],
@@ -41,11 +41,12 @@ export default defineConfig([
     },
   },
   {
-    // worker/src runs on the Cloudflare Workers runtime, not inside Obsidian:
-    // bare setTimeout and a WebSocket-upgrade fetch are the platform's own
-    // primitives there (the upgrade fetch is how custom auth headers reach
-    // openspeech.bytedance.com).
-    files: ["worker/src/**/*.mjs", "worker/src/**/*.js"],
+    // worker/src and aliyun/fc-server.mjs run on the Cloudflare Workers /
+    // Aliyun FC runtimes, not inside Obsidian: bare setTimeout and a
+    // WebSocket-upgrade fetch (or the ws package dial) are the platform's own
+    // primitives there — the custom auth headers reach
+    // openspeech.bytedance.com only through them.
+    files: ["worker/src/**/*.mjs", "worker/src/**/*.js", "aliyun/**/*.mjs"],
     rules: {
       "no-restricted-globals": "off",
       "obsidianmd/prefer-window-timers": "off",

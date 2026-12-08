@@ -10,7 +10,8 @@
     "lint:fix": "eslint . --fix",
     "test": "node --test test/*.test.mjs",
     "build:worker": "esbuild worker/src/worker.js --bundle --format=esm --target=es2022 --charset=utf8 --outfile=worker/worker.js",
-    "deploy": "bash deploy.sh"
+    "deploy": "bash deploy.sh",
+    "build:fc": "esbuild aliyun/fc-server.mjs --bundle --platform=node --format=cjs --external:bufferutil --external:utf-8-validate --outfile=aliyun/dist/index.js && cd aliyun/dist && zip -qj fc-deploy.zip index.js && echo 'fc-deploy.zip ready'"
   },
   "keywords": [
     "obsidian",
@@ -31,7 +32,8 @@
     "obsidian": "latest",
     "tslib": "^2.6.2",
     "typescript": "^5.5.3",
-    "typescript-eslint": "^8.63.0"
+    "typescript-eslint": "^8.63.0",
+    "ws": "^8.23.1"
   },
   "dependencies": {
     "obsidian-daily-notes-interface": "^0.9.5"

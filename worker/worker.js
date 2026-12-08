@@ -137,8 +137,9 @@ function extractPcmS16leMono16k(bytes) {
   return data;
 }
 
-// worker/src/worker.js
-var SAUC_URL = "https://openspeech.bytedance.com/api/v3/sauc/bigmodel_async";
+// worker/src/sauc-session.mjs
+var SAUC_HOST = "openspeech.bytedance.com";
+var SAUC_PATH = "/api/v3/sauc/bigmodel_async";
 var DEFAULT_RESOURCE_ID = "volc.seedasr.sauc.duration";
 var FRAME_BYTES = 16e3 * 2 * 0.2;
 var SEND_PACING_MS = 3;
@@ -149,33 +150,16 @@ function sessionTimeoutMs(pcmBytes) {
   const durationMs = pcmBytes / 32;
   return Math.min(BASE_SESSION_TIMEOUT_MS + durationMs, MAX_SESSION_TIMEOUT_MS);
 }
-var CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS"
-};
-var jsonResponse = (body, status) => new Response(JSON.stringify(body), {
-  status,
-  headers: { "Content-Type": "application/json", ...CORS_HEADERS }
-});
 var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function transcribeWithSauc(pcm, { apiKey, resourceId }) {
+async function runSaucSession(pcm, { apiKey, resourceId, connect: connect2 }) {
   const connectId = crypto.randomUUID();
-  const upgrade = await fetch(SAUC_URL, {
-    headers: {
-      Upgrade: "websocket",
-      "X-Api-Key": apiKey,
-      "X-Api-Resource-Id": resourceId,
-      "X-Api-Connect-Id": connectId,
-      "X-Api-Sequence": "-1"
-    }
+  const { ws } = await connect2(`https://${SAUC_HOST}${SAUC_PATH}`, {
+    Upgrade: "websocket",
+    "X-Api-Key": apiKey,
+    "X-Api-Resource-Id": resourceId,
+    "X-Api-Connect-Id": connectId,
+    "X-Api-Sequence": "-1"
   });
-  if (!upgrade.webSocket) {
-    const detail = await upgrade.text().catch(() => "");
-    throw new Error(`SAUC handshake failed (HTTP ${upgrade.status}): ${detail.slice(0, 300) || upgrade.statusText || "no websocket"}`);
-  }
-  const ws = upgrade.webSocket;
-  ws.accept();
   return new Promise((resolve, reject) => {
     let settled = false;
     let lastText = "";
@@ -230,47 +214,72 @@ async function transcribeWithSauc(pcm, { apiKey, resourceId }) {
     })();
   });
 }
+async function handleTranscriptionRequest(request, env, { connect: connect2 }) {
+  const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS"
+  };
+  const jsonResponse = (body, status) => new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...corsHeaders }
+  });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  const url = new URL(request.url);
+  if (request.method !== "POST" || !["/", "/v1/audio/transcriptions"].includes(url.pathname)) {
+    return jsonResponse({ error: { message: "POST /v1/audio/transcriptions with multipart/form-data is the only supported call." } }, 404);
+  }
+  const secret = (env.WORKER_SECRET ?? "").trim();
+  const apiKey = (env.VOLC_API_KEY ?? "").trim();
+  if (!secret || !apiKey) {
+    return jsonResponse({ error: { message: "Server is not configured: set WORKER_SECRET and VOLC_API_KEY." } }, 200);
+  }
+  const authorization = request.headers.get("Authorization") ?? "";
+  if (authorization !== `Bearer ${secret}`) {
+    return jsonResponse({ error: { message: "Unauthorized." } }, 200);
+  }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonResponse({ error: { message: "multipart/form-data body required." } }, 200);
+  }
+  const file = form.get("file");
+  if (!(file instanceof File)) {
+    return jsonResponse({ error: { message: 'Missing "file" field.' } }, 200);
+  }
+  let pcm;
+  try {
+    pcm = extractPcmS16leMono16k(new Uint8Array(await file.arrayBuffer()));
+  } catch (error) {
+    return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 200);
+  }
+  try {
+    const text = await runSaucSession(pcm, {
+      apiKey,
+      resourceId: (env.VOLC_RESOURCE_ID ?? "").trim() || DEFAULT_RESOURCE_ID,
+      connect: connect2
+    });
+    return jsonResponse({ text }, 200);
+  } catch (error) {
+    return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 200);
+  }
+}
+
+// worker/src/worker.js
+async function connect(url, headers) {
+  const upgrade = await fetch(url, { headers });
+  if (!upgrade.webSocket) {
+    const detail = await upgrade.text().catch(() => "");
+    throw new Error(`SAUC handshake failed (HTTP ${upgrade.status}): ${detail.slice(0, 300) || upgrade.statusText || "no websocket"}`);
+  }
+  const ws = upgrade.webSocket;
+  ws.accept();
+  return { ws };
+}
 var worker_default = {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
-    const url = new URL(request.url);
-    if (request.method !== "POST" || !["/", "/v1/audio/transcriptions"].includes(url.pathname)) {
-      return jsonResponse({ error: { message: "POST /v1/audio/transcriptions with multipart/form-data is the only supported call." } }, 404);
-    }
-    const secret = (env.WORKER_SECRET ?? "").trim();
-    const apiKey = (env.VOLC_API_KEY ?? "").trim();
-    if (!secret || !apiKey) {
-      return jsonResponse({ error: { message: "Worker is not configured: set WORKER_SECRET and VOLC_API_KEY environment variables." } }, 503);
-    }
-    const authorization = request.headers.get("Authorization") ?? "";
-    if (authorization !== `Bearer ${secret}`) {
-      return jsonResponse({ error: { message: "Unauthorized." } }, 401);
-    }
-    let form;
-    try {
-      form = await request.formData();
-    } catch {
-      return jsonResponse({ error: { message: "multipart/form-data body required." } }, 400);
-    }
-    const file = form.get("file");
-    if (!(file instanceof File)) {
-      return jsonResponse({ error: { message: 'Missing "file" field.' } }, 400);
-    }
-    let pcm;
-    try {
-      pcm = extractPcmS16leMono16k(new Uint8Array(await file.arrayBuffer()));
-    } catch (error) {
-      return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 400);
-    }
-    try {
-      const text = await transcribeWithSauc(pcm, {
-        apiKey,
-        resourceId: (env.VOLC_RESOURCE_ID ?? "").trim() || DEFAULT_RESOURCE_ID
-      });
-      return jsonResponse({ text }, 200);
-    } catch (error) {
-      return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 200);
-    }
+    return handleTranscriptionRequest(request, env, { connect });
   }
 };
 export {

@@ -7,3 +7,4 @@ main.js
 .worker-secret
 .dev.vars
 worker/.wrangler/
+aliyun/dist/
