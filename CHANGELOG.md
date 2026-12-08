@@ -5,6 +5,12 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.34.3] — 2026-12-08
+
+### Changed
+
+- **单段转写超时 20s→5s**：转写 5 秒内未完成即默认取消该段等待——交互优先，输入框永不因转写挂起而卡住（被取消的句子直接丢弃，不影响后续段落）。
+
 ## [2.34.2] — 2026-12-08
 
 ### Changed

@@ -4303,9 +4303,9 @@ class CaptureComposer extends Component {
     // Transcribe one VAD segment. Segment uploads run IN PARALLEL (each
     // starts immediately); only the text insertion is serialized via
     // insertChain so sentences land in the editor in spoken order. A hard
-    // per-segment timeout keeps one hung request from holding up the chain —
-    // the segment is dropped and later ones keep flowing.
-    const SEGMENT_TIMEOUT_MS = 20000;
+    // 5s cap per segment: interaction beats completeness — a hung request is
+    // cancelled outright so the editor never feels stuck.
+    const SEGMENT_TIMEOUT_MS = 5000;
     const transcribeSegment = (frames: Float32Array[], sr: number) => {
       const network = (async (): Promise<string> => {
         // SAUC-compatible endpoints (e.g. the Volcengine proxy worker) accept
