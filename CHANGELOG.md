@@ -5,6 +5,12 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.34.5] — 2026-12-08
+
+### Fixed
+
+- **单段转写超时 5s→12s**：5 秒上限在跨境链路上会误杀正常完成但偏慢的句子（单段耗时经常 2~8 秒），表现为「正常转写也不行了」。放宽到 12 秒——只取消真正挂死的请求；并行架构保证无论单段多慢，停止后的等待都有界，交互不卡。
+
 ## [2.34.4] — 2026-12-08
 
 ### Fixed
