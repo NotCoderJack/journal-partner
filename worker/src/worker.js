@@ -110,7 +110,10 @@ async function transcribeWithSauc(pcm, { apiKey, resourceId, context }) {
     void (async () => {
       try {
         ws.send((await buildFullClientRequest({ context })).buffer);
-        let sequence = 0;
+        // The gateway auto-assigns sequence 1 to the full client request, so
+        // audio frames must start at 2 (the closing frame repeats the last
+        // sequence negated).
+        let sequence = 1;
         for (let offset = 0; offset < pcm.length; offset += FRAME_BYTES) {
           sequence += 1;
           const last = offset + FRAME_BYTES >= pcm.length;

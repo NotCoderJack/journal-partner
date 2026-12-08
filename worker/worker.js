@@ -208,7 +208,7 @@ async function transcribeWithSauc(pcm, { apiKey, resourceId, context }) {
     void (async () => {
       try {
         ws.send((await buildFullClientRequest({ context })).buffer);
-        let sequence = 0;
+        let sequence = 1;
         for (let offset = 0; offset < pcm.length; offset += FRAME_BYTES) {
           sequence += 1;
           const last = offset + FRAME_BYTES >= pcm.length;
