@@ -6,3 +6,4 @@ main.js
 .genius-config.yaml
 .worker-secret
 .dev.vars
+worker/.wrangler/
