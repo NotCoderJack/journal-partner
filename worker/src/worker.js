@@ -30,10 +30,10 @@ import {
 const SAUC_URL = 'https://openspeech.bytedance.com/api/v3/sauc/bigmodel_async';
 const DEFAULT_RESOURCE_ID = 'volc.seedasr.sauc.duration';
 // 200 ms of 16 kHz s16le mono — the packet size Volc recommends for
-// bidirectional streaming. Paced slightly faster than realtime so a short
-// journal note pipes in a fraction of a second.
+// bidirectional streaming. Near-zero pacing: the whole segment uploads in one
+// burst (TCP buffers absorb it) so per-segment latency stays at one round trip.
 const FRAME_BYTES = 16000 * 2 * 0.2;
-const SEND_PACING_MS = 15;
+const SEND_PACING_MS = 3;
 // The server usually closes the session after the final result; if it
 // doesn't, resolve once this grace period passes with what we have.
 const FINAL_GRACE_MS = 5000;

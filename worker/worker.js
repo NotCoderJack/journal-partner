@@ -141,7 +141,7 @@ function extractPcmS16leMono16k(bytes) {
 var SAUC_URL = "https://openspeech.bytedance.com/api/v3/sauc/bigmodel_async";
 var DEFAULT_RESOURCE_ID = "volc.seedasr.sauc.duration";
 var FRAME_BYTES = 16e3 * 2 * 0.2;
-var SEND_PACING_MS = 15;
+var SEND_PACING_MS = 3;
 var FINAL_GRACE_MS = 5e3;
 var BASE_SESSION_TIMEOUT_MS = 3e4;
 var MAX_SESSION_TIMEOUT_MS = 12e4;

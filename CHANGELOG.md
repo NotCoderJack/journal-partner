@@ -5,6 +5,14 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.34.2] — 2026-12-08
+
+### Changed
+
+- **实时转写延迟优化**：段落上传改为并行发出（此前串行排队，连续说话时越积越多造成卡顿感），仅文字回写按说话顺序保序插入；VAD 静音切句 450ms→350ms、首句快切 2.4s→1.2s（更快看到第一句）；Worker 推流节流 15ms→3ms/帧。本地三段并行回归：1.1~1.4s/段全部成功。
+
+
+
 ## [2.34.1] — 2026-12-08
 
 ### Fixed

@@ -4113,7 +4113,8 @@ class CaptureComposer extends Component {
     let realtimeBaseCursor = 0; // insertion point for streamed text
     let realtimeRegionStart = 0; // textarea index where the streamed region begins
     let realtimeActive = false; // whether live streaming is on for this session
-    let pendingFlush: Promise<void> = Promise.resolve(); // serialize segment sends
+    let insertChain: Promise<void> = Promise.resolve(); // serializes streamed-text insertion (network runs in parallel)
+    const segmentRequests = new Set<Promise<void>>(); // in-flight segment uploads, drained on stop
     let vadFirstSegment = true; // until the first segment flushes, allow an early first-word cut
     // Realtime STT swallows per-segment failures so one bad chunk doesn't kill
     // the session — but the user must hear about a systemic failure (wrong
@@ -4122,10 +4123,10 @@ class CaptureComposer extends Component {
     // VAD tuning (sample-based so it adapts to any sample rate).
     const VAD_FRAME = 4096;            // ScriptProcessor buffer size
     const VAD_ENERGY_RMS = 0.012;      // below this RMS → considered silence (lowered so brief in-speech dips aren't misread as pauses)
-    const VAD_SILENCE_CUT_SAMPLES = 0.45; // 450ms of silence ends a segment — long enough to ride through mid-sentence breaths
+    const VAD_SILENCE_CUT_SAMPLES = 0.35; // 350ms of silence ends a segment — long enough to ride through mid-sentence breaths
     const VAD_MAX_SEG_SAMPLES = 4.0;   // force-cut a segment at 4s (caps worst-case latency)
     const VAD_MIN_SEG_SAMPLES = 0.8;   // drop segments shorter than 0.8s
-    const VAD_FIRST_FLUSH_SAMPLES = 2.4; // first segment flushes early — but not so early it splits the opening sentence
+    const VAD_FIRST_FLUSH_SAMPLES = 1.2; // first segment flushes early — but not so early it splits the opening sentence
 
     const formatDuration = (ms: number) => {
       const total = Math.floor(ms / 1000);
@@ -4299,34 +4300,29 @@ class CaptureComposer extends Component {
       return Math.sqrt(sum / frame.length);
     };
 
-    // Transcribe one VAD segment with the previous segment's trailing text as
-    // `prompt` context, then append the result. Serialized so segments are
-    // sent in order even if transcription outpaces real time. A hard per-
-    // segment timeout keeps one hung request from stalling the whole chain —
+    // Transcribe one VAD segment. Segment uploads run IN PARALLEL (each
+    // starts immediately); only the text insertion is serialized via
+    // insertChain so sentences land in the editor in spoken order. A hard
+    // per-segment timeout keeps one hung request from holding up the chain —
     // the segment is dropped and later ones keep flowing.
     const SEGMENT_TIMEOUT_MS = 20000;
     const transcribeSegment = (frames: Float32Array[], sr: number) => {
-      pendingFlush = pendingFlush.then(async () => {
-        if (this.disposed) return;
+      const network = (async (): Promise<string> => {
         // SAUC-compatible endpoints (e.g. the Volcengine proxy worker) accept
         // 16 kHz PCM only; OpenAI-compatible endpoints accept it just as well.
         const wav = encodeWav([resampleTo16k(mergeFrames(frames), sr)], TARGET_SAMPLE_RATE);
-        if (wav.size < 4000) return; // too short → unstable transcript, skip
+        if (wav.size < 4000) return ''; // too short → unstable transcript, skip
         let segmentTimer: number | undefined;
         try {
-          // Feed the tail of the prior transcript as context so cross-segment
-          // homophones / word-boundary carryover resolve correctly.
+          // Feed the tail of the completed transcript as context so cross-
+          // segment homophones / word-boundary carryover resolve correctly.
           const promptText = lastTranscript.slice(-64);
-          const t = (await Promise.race([
+          return (await Promise.race([
             this.transcribeAudio(wav, promptText),
             new Promise<never>((_, reject) => {
               segmentTimer = window.setTimeout(() => reject(new Error('STT segment timed out')), SEGMENT_TIMEOUT_MS);
             }),
           ])).trim();
-          if (!this.disposed && t.length > 0) {
-            appendStreamedText(t);
-            lastTranscript = (lastTranscript + t).slice(-256);
-          }
         } catch (err) {
           // A failed segment shouldn't kill the live session — drop and continue,
           // but surface the first failure so a bad endpoint/model/key isn't a
@@ -4339,10 +4335,23 @@ class CaptureComposer extends Component {
               }),
             );
           }
+          return '';
         } finally {
           window.clearTimeout(segmentTimer);
         }
+      })();
+      const tracked = network.then(async (text) => {
+        // Wait for earlier sentences to land first, then append this one.
+        await insertChain.catch(() => {});
+        if (this.disposed || text.length === 0) return;
+        try {
+          appendStreamedText(text);
+          lastTranscript = (lastTranscript + text).slice(-256);
+        } catch { /* keep the insertion chain alive */ }
       });
+      segmentRequests.add(tracked);
+      void tracked.finally(() => segmentRequests.delete(tracked));
+      insertChain = tracked;
     };
 
     // Flush whatever is currently accumulated in the segment buffer. Used both
@@ -4428,18 +4437,20 @@ class CaptureComposer extends Component {
         };
 
         mediaRecorder.onstop = async () => {
-          // Flush the tail segment and snapshot the in-flight chain BEFORE
-          // any await. We must insert the audio embed *after* every queued
+          // Flush the tail segment and snapshot the drain promise BEFORE any
+          // await. We must insert the audio embed *after* every queued
           // segment's `appendStreamedText` has run, otherwise a slow final
           // segment would land AFTER the embed (re-ordering the text).
           //
-          // We capture `pendingFlush` here and await it (no timeout race) so
-          // the chain fully drains. The waveform is torn down immediately so
+          // The drain is bounded by the 20s per-segment timeout, so awaiting
+          // it cannot hang forever. The waveform is torn down immediately so
           // the UI doesn't appear stuck; only the final text append waits on
-          // the network. A genuinely-hung segment is rare; if it happens the
-          // user can reload the plugin and the text already on screen is kept.
+          // the network.
           if (realtimeActive && audioCtx) flushCurrentSegment();
-          const flushChain = pendingFlush;
+          // Drain every in-flight segment upload, then let the ordered
+          // insertion chain place whatever is still queued (bounded by the
+          // 20s per-segment timeout — this cannot hang forever).
+          const flushChain = Promise.allSettled([...segmentRequests]).then(() => insertChain);
           // Snapshot the tapped PCM before teardown closes the AudioContext —
           // non-realtime STT re-encodes it as 16 kHz WAV (proxy workers reject
           // the m4a container the MediaRecorder produces).
