@@ -1,3 +1,9 @@
+## [2.34.6] — 2026-12-08
+
+### Fixed
+
+- **修复实时转写自 2.34.2 起文字永不回写的死锁**：并行化改造的保序插入链在完成时才读取链尾——最新段落读到的是自己，每段都在等自己完成，整条链永久堵死（首段即死，后续全部不出字，「转写中」收尾也因此永不结束）。现改为提交时显式捕获前驱链（`OrderedCompletionQueue`），结构上不可能自等；附 4 项死锁回归单测。
+
 # Changelog
 
 All notable changes to **Journal Partner** are documented here.

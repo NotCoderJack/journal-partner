@@ -47,6 +47,7 @@ import { openImageLightbox } from './image-lightbox';
 import { applyAlbumCollapse, groupImageEmbeds } from './image-flow';
 import { applyCardLayout, refineImageShapes, resetCardLayout } from './card-layout';
 import { TARGET_SAMPLE_RATE, encodeWav, mergeFrames, resampleTo16k } from './audio-resample';
+import { OrderedCompletionQueue } from './ordered-queue';
 import { hookUpTagFilters } from './tag-filter-links';
 import { getTimestampFormats, getTimestampPattern } from './time-format';
 
@@ -4113,7 +4114,7 @@ class CaptureComposer extends Component {
     let realtimeBaseCursor = 0; // insertion point for streamed text
     let realtimeRegionStart = 0; // textarea index where the streamed region begins
     let realtimeActive = false; // whether live streaming is on for this session
-    let insertChain: Promise<void> = Promise.resolve(); // serializes streamed-text insertion (network runs in parallel)
+    const insertChain = new OrderedCompletionQueue(); // serializes streamed-text insertion (network runs in parallel)
     const segmentRequests = new Set<Promise<void>>(); // in-flight segment uploads, drained on stop
     let vadFirstSegment = true; // until the first segment flushes, allow an early first-word cut
     // Realtime STT swallows per-segment failures so one bad chunk doesn't kill
@@ -4341,18 +4342,13 @@ class CaptureComposer extends Component {
           window.clearTimeout(segmentTimer);
         }
       })();
-      const tracked = network.then(async (text) => {
-        // Wait for earlier sentences to land first, then append this one.
-        await insertChain.catch(() => {});
+      const tracked = network.then((text) => insertChain.run(async () => {
         if (this.disposed || text.length === 0) return;
-        try {
-          appendStreamedText(text);
-          lastTranscript = (lastTranscript + text).slice(-256);
-        } catch { /* keep the insertion chain alive */ }
-      });
+        appendStreamedText(text);
+        lastTranscript = (lastTranscript + text).slice(-256);
+      }));
       segmentRequests.add(tracked);
-      void tracked.finally(() => segmentRequests.delete(tracked));
-      insertChain = tracked;
+      void tracked.catch(() => {}).finally(() => segmentRequests.delete(tracked));
     };
 
     // Flush whatever is currently accumulated in the segment buffer. Used both
@@ -4451,7 +4447,7 @@ class CaptureComposer extends Component {
           // Drain every in-flight segment upload, then let the ordered
           // insertion chain place whatever is still queued (bounded by the
           // 20s per-segment timeout — this cannot hang forever).
-          const flushChain = Promise.allSettled([...segmentRequests]).then(() => insertChain);
+          const flushChain = Promise.allSettled([...segmentRequests]);
           // Snapshot the tapped PCM before teardown closes the AudioContext —
           // non-realtime STT re-encodes it as 16 kHz WAV (proxy workers reject
           // the m4a container the MediaRecorder produces).
