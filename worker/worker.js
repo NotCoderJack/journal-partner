@@ -142,8 +142,8 @@ var SAUC_URL = "https://openspeech.bytedance.com/api/v3/sauc/bigmodel_async";
 var DEFAULT_RESOURCE_ID = "volc.seedasr.sauc.duration";
 var FRAME_BYTES = 16e3 * 2 * 0.2;
 var SEND_PACING_MS = 15;
-var FINAL_GRACE_MS = 15e3;
-var SESSION_TIMEOUT_MS = 12e4;
+var FINAL_GRACE_MS = 5e3;
+var SESSION_TIMEOUT_MS = 3e4;
 var CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -154,7 +154,7 @@ var jsonResponse = (body, status) => new Response(JSON.stringify(body), {
   headers: { "Content-Type": "application/json", ...CORS_HEADERS }
 });
 var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function transcribeWithSauc(pcm, { apiKey, resourceId, context }) {
+async function transcribeWithSauc(pcm, { apiKey, resourceId }) {
   const connectId = crypto.randomUUID();
   const upgrade = await fetch(SAUC_URL, {
     headers: {
@@ -207,7 +207,7 @@ async function transcribeWithSauc(pcm, { apiKey, resourceId, context }) {
     ws.addEventListener("error", () => finish(reject, new Error("SAUC websocket error")));
     void (async () => {
       try {
-        ws.send((await buildFullClientRequest({ context })).buffer);
+        ws.send((await buildFullClientRequest()).buffer);
         let sequence = 1;
         for (let offset = 0; offset < pcm.length; offset += FRAME_BYTES) {
           sequence += 1;
@@ -251,7 +251,6 @@ var worker_default = {
     if (!(file instanceof File)) {
       return jsonResponse({ error: { message: 'Missing "file" field.' } }, 400);
     }
-    const context = (form.get("prompt") ?? "").toString().trim().slice(-256);
     let pcm;
     try {
       pcm = extractPcmS16leMono16k(new Uint8Array(await file.arrayBuffer()));
@@ -261,12 +260,11 @@ var worker_default = {
     try {
       const text = await transcribeWithSauc(pcm, {
         apiKey,
-        resourceId: (env.VOLC_RESOURCE_ID ?? "").trim() || DEFAULT_RESOURCE_ID,
-        context
+        resourceId: (env.VOLC_RESOURCE_ID ?? "").trim() || DEFAULT_RESOURCE_ID
       });
       return jsonResponse({ text }, 200);
     } catch (error) {
-      return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 502);
+      return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 200);
     }
   }
 };

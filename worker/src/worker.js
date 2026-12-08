@@ -36,8 +36,8 @@ const FRAME_BYTES = 16000 * 2 * 0.2;
 const SEND_PACING_MS = 15;
 // The server usually closes the session after the final result; if it
 // doesn't, resolve once this grace period passes with what we have.
-const FINAL_GRACE_MS = 15000;
-const SESSION_TIMEOUT_MS = 120000;
+const FINAL_GRACE_MS = 5000;
+const SESSION_TIMEOUT_MS = 30000;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -52,7 +52,7 @@ const jsonResponse = (body, status) => new Response(JSON.stringify(body), {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function transcribeWithSauc(pcm, { apiKey, resourceId, context }) {
+async function transcribeWithSauc(pcm, { apiKey, resourceId }) {
   const connectId = crypto.randomUUID();
   const upgrade = await fetch(SAUC_URL, {
     headers: {
@@ -111,7 +111,7 @@ async function transcribeWithSauc(pcm, { apiKey, resourceId, context }) {
 
     void (async () => {
       try {
-        ws.send((await buildFullClientRequest({ context })).buffer);
+        ws.send((await buildFullClientRequest()).buffer);
         // The gateway auto-assigns sequence 1 to the full client request, so
         // audio frames must start at 2 (the closing frame repeats the last
         // sequence negated).
@@ -163,7 +163,9 @@ export default {
     if (!(file instanceof File)) {
       return jsonResponse({ error: { message: 'Missing "file" field.' } }, 400);
     }
-    const context = (form.get('prompt') ?? '').toString().trim().slice(-256);
+    // NB: the multipart `prompt` field (cross-segment context from the plugin)
+    // is deliberately NOT forwarded — passing it as SAUC corpus.context makes
+    // the gateway fail every session with 55000000 after the first request.
 
     let pcm;
     try {
@@ -176,11 +178,13 @@ export default {
       const text = await transcribeWithSauc(pcm, {
         apiKey,
         resourceId: (env.VOLC_RESOURCE_ID ?? '').trim() || DEFAULT_RESOURCE_ID,
-        context,
       });
       return jsonResponse({ text }, 200);
     } catch (error) {
-      return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 502);
+      // Errors ride in the body with HTTP 200: the Obsidian requestUrl client
+      // throws on non-2xx and drops the body, which would hide the actual
+      // reason (the plugin surfaces body.error.message in its failure notice).
+      return jsonResponse({ error: { message: error instanceof Error ? error.message : String(error) } }, 200);
     }
   },
 };
