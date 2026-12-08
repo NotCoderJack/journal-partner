@@ -50,6 +50,14 @@ export default defineConfig([
     rules: {
       "no-restricted-globals": "off",
       "obsidianmd/prefer-window-timers": "off",
+      "obsidianmd/rule-custom-message": "off",
+    },
+  },
+  {
+    // The FC server runs in full Node: process/Buffer are its own globals.
+    files: ["aliyun/**/*.mjs"],
+    languageOptions: {
+      globals: { process: "readonly", Buffer: "readonly" },
     },
   },
 ]);
