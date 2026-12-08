@@ -25,7 +25,9 @@ import {
   parseServerResponse,
 } from './sauc-protocol.mjs';
 
-const SAUC_URL = 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async';
+// Outbound WebSocket upgrades go out as https:// + `Upgrade: websocket` —
+// the Workers fetch API refuses to load wss:// URLs.
+const SAUC_URL = 'https://openspeech.bytedance.com/api/v3/sauc/bigmodel_async';
 const DEFAULT_RESOURCE_ID = 'volc.seedasr.sauc.duration';
 // 200 ms of 16 kHz s16le mono — the packet size Volc recommends for
 // bidirectional streaming. Paced slightly faster than realtime so a short
