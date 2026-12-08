@@ -10,7 +10,7 @@ export default defineConfig([
     // worker/worker.js is a generated single-file bundle (npm run build:worker)
     // for the Cloudflare Workers runtime — Obsidian timer/requestUrl rules do
     // not apply there; the lintable source lives in worker/src/.
-    ignores: ["dist/**", "node_modules/**", "main.js", "styles.css", "test/**", "worker/worker.js"],
+    ignores: ["dist/**", "node_modules/**", "main.js", "styles.css", "test/**", "worker/worker.js", "worker/.wrangler/**"],
   },
   {
     files: ["**/*.ts"],

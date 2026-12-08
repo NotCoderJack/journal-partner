@@ -4301,7 +4301,10 @@ class CaptureComposer extends Component {
 
     // Transcribe one VAD segment with the previous segment's trailing text as
     // `prompt` context, then append the result. Serialized so segments are
-    // sent in order even if transcription outpaces real time.
+    // sent in order even if transcription outpaces real time. A hard per-
+    // segment timeout keeps one hung request from stalling the whole chain —
+    // the segment is dropped and later ones keep flowing.
+    const SEGMENT_TIMEOUT_MS = 20000;
     const transcribeSegment = (frames: Float32Array[], sr: number) => {
       pendingFlush = pendingFlush.then(async () => {
         if (this.disposed) return;
@@ -4309,11 +4312,17 @@ class CaptureComposer extends Component {
         // 16 kHz PCM only; OpenAI-compatible endpoints accept it just as well.
         const wav = encodeWav([resampleTo16k(mergeFrames(frames), sr)], TARGET_SAMPLE_RATE);
         if (wav.size < 4000) return; // too short → unstable transcript, skip
+        let segmentTimer: number | undefined;
         try {
           // Feed the tail of the prior transcript as context so cross-segment
           // homophones / word-boundary carryover resolve correctly.
           const promptText = lastTranscript.slice(-64);
-          const t = (await this.transcribeAudio(wav, promptText)).trim();
+          const t = (await Promise.race([
+            this.transcribeAudio(wav, promptText),
+            new Promise<never>((_, reject) => {
+              segmentTimer = window.setTimeout(() => reject(new Error('STT segment timed out')), SEGMENT_TIMEOUT_MS);
+            }),
+          ])).trim();
           if (!this.disposed && t.length > 0) {
             appendStreamedText(t);
             lastTranscript = (lastTranscript + t).slice(-256);
@@ -4330,6 +4339,8 @@ class CaptureComposer extends Component {
               }),
             );
           }
+        } finally {
+          window.clearTimeout(segmentTimer);
         }
       });
     };

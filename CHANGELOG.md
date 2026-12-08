@@ -5,6 +5,13 @@ All notable changes to **Journal Partner** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.34.1] — 2026-12-08
+
+### Fixed
+
+- **实时转写单段超时保护**：每段转写请求加 20 秒硬超时——一段卡住不再堵死整个录音会话（此前一个挂起的请求会让后续所有段落和停止后的收尾全部滞留）。配合 Worker 端改进（不透传 prompt 上下文——该字段触发火山网关 55000000 内部错误；会话超时按音频时长自适应；错误详情改经 200 响应体下发，红色提示现在显示真实失败原因）。
+
+
 ## [2.34.0] — 2026-12-07
 
 ### Added

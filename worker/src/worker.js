@@ -37,7 +37,16 @@ const SEND_PACING_MS = 15;
 // The server usually closes the session after the final result; if it
 // doesn't, resolve once this grace period passes with what we have.
 const FINAL_GRACE_MS = 5000;
-const SESSION_TIMEOUT_MS = 30000;
+// Base budget plus real headroom for the audio's own duration: a hung session
+// still fails fast, but a long single-shot recording (non-realtime mode) gets
+// proportional time. Capped at two minutes.
+const BASE_SESSION_TIMEOUT_MS = 30000;
+const MAX_SESSION_TIMEOUT_MS = 120000;
+
+function sessionTimeoutMs(pcmBytes) {
+  const durationMs = pcmBytes / 32; // 16 kHz s16le mono = 32 bytes per ms
+  return Math.min(BASE_SESSION_TIMEOUT_MS + durationMs, MAX_SESSION_TIMEOUT_MS);
+}
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -74,9 +83,9 @@ async function transcribeWithSauc(pcm, { apiKey, resourceId }) {
     let settled = false;
     let lastText = '';
     let graceTimer = null;
-    const sessionTimer = setTimeout(() => {
-      finish(reject, new Error('SAUC session timed out'));
-    }, SESSION_TIMEOUT_MS);
+  const sessionTimer = setTimeout(() => {
+    finish(reject, new Error('SAUC session timed out'));
+  }, sessionTimeoutMs(pcm.length));
     const finish = (settle, value) => {
       if (settled) return;
       settled = true;

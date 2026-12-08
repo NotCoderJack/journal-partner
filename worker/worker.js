@@ -143,7 +143,12 @@ var DEFAULT_RESOURCE_ID = "volc.seedasr.sauc.duration";
 var FRAME_BYTES = 16e3 * 2 * 0.2;
 var SEND_PACING_MS = 15;
 var FINAL_GRACE_MS = 5e3;
-var SESSION_TIMEOUT_MS = 3e4;
+var BASE_SESSION_TIMEOUT_MS = 3e4;
+var MAX_SESSION_TIMEOUT_MS = 12e4;
+function sessionTimeoutMs(pcmBytes) {
+  const durationMs = pcmBytes / 32;
+  return Math.min(BASE_SESSION_TIMEOUT_MS + durationMs, MAX_SESSION_TIMEOUT_MS);
+}
 var CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -177,7 +182,7 @@ async function transcribeWithSauc(pcm, { apiKey, resourceId }) {
     let graceTimer = null;
     const sessionTimer = setTimeout(() => {
       finish(reject, new Error("SAUC session timed out"));
-    }, SESSION_TIMEOUT_MS);
+    }, sessionTimeoutMs(pcm.length));
     const finish = (settle, value) => {
       if (settled) return;
       settled = true;

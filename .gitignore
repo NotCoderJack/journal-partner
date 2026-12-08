@@ -5,3 +5,4 @@ main.js
 .superpowers/
 .genius-config.yaml
 .worker-secret
+.dev.vars
